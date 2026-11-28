@@ -351,6 +351,9 @@ func StreamConfig(provider string) *StreamDef {
 			UsageInputPath:  "usage.prompt_tokens",
 			UsageOutputPath: "usage.completion_tokens",
 			UsageOptIn:      false,
+			ErrorEvents: []StreamErrorEventDef{
+				{Event: "", CodePath: "error.metadata.error_type", MessagePath: "error.message"},
+			},
 		}
 	case Perplexity:
 		return &StreamDef{
@@ -539,5 +542,61 @@ func WireShapeStreamResponseModelPath(chatWireShape string) string {
 		return "model"
 	default:
 		return ""
+	}
+}
+
+// TurnRebuildMode says how a turn-rebuild row writes its source value
+// (TurnRebuildMode).
+type TurnRebuildMode int
+
+const (
+	RebuildSetOnce TurnRebuildMode = iota + 1
+	RebuildAppendString
+	RebuildFinalBody
+)
+
+// TurnRebuildRow is one row of a wire shape's stream turn-rebuild table
+// (ADR-111): copy one field of a matching SSE frame into the rebuilt
+// one-shot body. Frame "" reads every data frame; SlotKey "" is no slot;
+// Default "" is no default.
+type TurnRebuildRow struct {
+	Frame   string
+	SlotKey string
+	Source  string
+	Target  string
+	Mode    TurnRebuildMode
+	Default string
+}
+
+// WireShapeTurnRebuild returns the stream turn-rebuild table a chat wire
+// shape declares, or nil when its streams are read by the stream locators
+// alone.
+func WireShapeTurnRebuild(chatWireShape string) []TurnRebuildRow {
+	switch chatWireShape {
+	case ChatOpenAI:
+		return []TurnRebuildRow{
+			{Frame: "", SlotKey: "", Source: "id", Target: "id", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "", Source: "model", Target: "model", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "", Source: "choices[0].delta.role", Target: "choices[0].message.role", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "", Source: "choices[0].delta.content", Target: "choices[0].message.content", Mode: RebuildAppendString, Default: "null"},
+			{Frame: "", SlotKey: "", Source: "choices[0].delta.refusal", Target: "choices[0].message.refusal", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "", Source: "choices[0].delta.reasoning", Target: "choices[0].message.reasoning", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].type", Target: "choices[0].message.reasoning_details[].type", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].text", Target: "choices[0].message.reasoning_details[].text", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].summary", Target: "choices[0].message.reasoning_details[].summary", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].data", Target: "choices[0].message.reasoning_details[].data", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].signature", Target: "choices[0].message.reasoning_details[].signature", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].id", Target: "choices[0].message.reasoning_details[].id", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].format", Target: "choices[0].message.reasoning_details[].format", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.reasoning_details[].index", Source: "choices[0].delta.reasoning_details[].index", Target: "choices[0].message.reasoning_details[].index", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.tool_calls[].index", Source: "choices[0].delta.tool_calls[].id", Target: "choices[0].message.tool_calls[].id", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.tool_calls[].index", Source: "choices[0].delta.tool_calls[].type", Target: "choices[0].message.tool_calls[].type", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.tool_calls[].index", Source: "choices[0].delta.tool_calls[].function.name", Target: "choices[0].message.tool_calls[].function.name", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "choices[0].delta.tool_calls[].index", Source: "choices[0].delta.tool_calls[].function.arguments", Target: "choices[0].message.tool_calls[].function.arguments", Mode: RebuildAppendString, Default: ""},
+			{Frame: "", SlotKey: "", Source: "choices[0].finish_reason", Target: "choices[0].finish_reason", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "", Source: "usage", Target: "usage", Mode: RebuildFinalBody, Default: ""},
+		}
+	default:
+		return nil
 	}
 }
