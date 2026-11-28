@@ -144,7 +144,7 @@ func promptStream(ctx context.Context, p Provider, req Request, protocol string,
 		firePost(ctx, o.middleware, postEv)
 		return resp, err
 	}
-	usage, fields := read.usage, read.fields
+	usage, fields := read.Usage, read.fields
 	postEv := baseEvent
 	postEv.Usage = usage
 	postEv.Err = err
