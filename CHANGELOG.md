@@ -5,6 +5,49 @@ All notable changes to the Go SDK are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] — 2026-11-28
+
+### Added
+
+- **`Agent.Stream`.** `bot.Stream(ctx, msg)` runs the same tool loop as
+  `bot.Prompt(ctx, msg)` and streams each turn. It returns an `*AgentStream`.
+  Range over `Events()` to receive `AgentEvent` values: `AgentTextDelta` as
+  each piece of text arrives, `AgentToolCall` once the turn is complete and
+  before the tool runs, `AgentToolResult` after the tool ran, and
+  `AgentTurnEnd` with that turn's usage. After the loop, `Response()` returns
+  the same Response `Prompt` would return, with usage summed over the turns,
+  and `Err()` returns any error that ended the call. The call's turns join the
+  history only when the stream completes; an error or a `break` leaves the
+  history unchanged and keeps the turns in `UnsavedTurns`. Middleware sees the
+  same events as for `Prompt`. It works on Chat Completions providers; on
+  another API shape it fails with a `*ValidationError` that names the shape.
+- **`StreamError`.** A stream that cannot be read to a complete turn returns a
+  `*StreamError` with a `Kind`: `StreamTooLarge` (`"too_large"`),
+  `StreamIncomplete` (`"incomplete"`) or `StreamMalformed` (`"malformed"`).
+
+### Changed
+
+These change the behaviour of `Text.Stream`.
+
+- **Chat Completions streams report the whole response.** `Response()` now
+  carries every usage dimension the provider reports (cache, reasoning and
+  cost as well as input and output), the response's `Created` time, and the
+  finish reason, as `Prompt` does.
+- **A Chat Completions stream must end with `[DONE]`.** A stream that ends
+  without `data: [DONE]`, or without the blank line after it, now fails with
+  a `*StreamError` of kind `StreamIncomplete`. It succeeded before. Every live
+  provider we tested ends its streams this way.
+- **Server-sent events are read to the specification.** A `data:` field
+  without a space after the colon, CR line ends and a leading byte order mark
+  are now read. An event with no blank line after it at the end of the stream
+  is discarded. Invalid UTF-8 becomes U+FFFD.
+- **16 MiB limits.** A stream that sends more than 16 MiB without completing an
+  event, or whose rebuilt turn passes 16 MiB, fails with a `*StreamError` of
+  kind `StreamTooLarge`. The old limit was 10 MiB per line.
+- **OpenRouter mid-stream errors.** An OpenRouter stream that reports an error
+  in a data frame now fails with an `*APIError` of status 200 and the
+  provider's message.
+
 ## [4.1.2] — 2026-11-26
 
 ### Fixed
