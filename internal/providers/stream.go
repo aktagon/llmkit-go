@@ -577,6 +577,7 @@ func WireShapeTurnRebuild(chatWireShape string) []TurnRebuildRow {
 		return []TurnRebuildRow{
 			{Frame: "", SlotKey: "", Source: "id", Target: "id", Mode: RebuildSetOnce, Default: ""},
 			{Frame: "", SlotKey: "", Source: "model", Target: "model", Mode: RebuildSetOnce, Default: ""},
+			{Frame: "", SlotKey: "", Source: "created", Target: "created", Mode: RebuildSetOnce, Default: ""},
 			{Frame: "", SlotKey: "", Source: "choices[0].delta.role", Target: "choices[0].message.role", Mode: RebuildSetOnce, Default: ""},
 			{Frame: "", SlotKey: "", Source: "choices[0].delta.content", Target: "choices[0].message.content", Mode: RebuildAppendString, Default: "null"},
 			{Frame: "", SlotKey: "", Source: "choices[0].delta.refusal", Target: "choices[0].message.refusal", Mode: RebuildAppendString, Default: ""},
