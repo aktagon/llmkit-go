@@ -36,7 +36,9 @@ These change the behaviour of `Text.Stream`.
 - **A Chat Completions stream must end with `[DONE]`.** A stream that ends
   without `data: [DONE]`, or without the blank line after it, now fails with
   a `*StreamError` of kind `StreamIncomplete`. It succeeded before. Every live
-  provider we tested ends its streams this way.
+  provider we tested ends its streams this way. The same holds for a stream
+  whose provider ends it with a done event, such as Anthropic's
+  `message_stop`.
 - **Server-sent events are read to the specification.** A `data:` field
   without a space after the colon, CR line ends and a leading byte order mark
   are now read. An event with no blank line after it at the end of the stream
