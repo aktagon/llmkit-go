@@ -300,9 +300,11 @@ func (n *rbNode) write(b *strings.Builder) {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			q, _ := json.Marshal(k)
-			b.Write(q)
-			b.WriteByte(':')
+			// Keys are the table's target field names, plain ASCII
+			// identifiers that need no escaping.
+			b.WriteByte('"')
+			b.WriteString(k)
+			b.WriteString(`":`)
 			n.kids[k].write(b)
 		}
 		b.WriteByte('}')
