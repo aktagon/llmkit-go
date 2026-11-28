@@ -228,7 +228,7 @@ func (a *legacyAgent) step(ctx context.Context, cfg providerSpec, req Request, h
 	calls := resp.ToolCalls()
 	for _, tc := range calls {
 		if !tio.send(AgentToolCall{Call: tc}) {
-			return res, errAgentStreamStopped
+			return res, errStreamStopped
 		}
 		output, err := a.runTool(ctx, model, tc)
 		if err != nil {
@@ -236,11 +236,11 @@ func (a *legacyAgent) step(ctx context.Context, cfg providerSpec, req Request, h
 		}
 		res.turns = append(res.turns, toolResultMessage(tc.ID, output))
 		if !tio.send(AgentToolResult{Result: ToolResult{ToolUseID: tc.ID, Content: output}}) {
-			return res, errAgentStreamStopped
+			return res, errStreamStopped
 		}
 	}
 	if !tio.send(AgentTurnEnd{Usage: resp.Usage}) {
-		return res, errAgentStreamStopped
+		return res, errStreamStopped
 	}
 	res.done = len(calls) == 0
 	return res, nil
