@@ -25,8 +25,9 @@ type legacyAgent struct {
 	req      Request
 	tools    []Tool
 	history  []Message
-	// unsaved holds the turns of the last call, when it failed; nil after a
-	// call that succeeded (HANDOFF-105 F5, owner decision 2).
+	// unsaved holds the complete turns of the last call, when it failed or
+	// was stopped; nil after a call that succeeded (HANDOFF-105 F5, owner
+	// decision 2; BUG-127).
 	unsaved []Message
 }
 
@@ -52,8 +53,9 @@ func newLegacyAgent(p Provider, req Request, tools []Tool, o *options) *legacyAg
 // its turns in a list of its own and adds them to the history only when it
 // succeeds (HANDOFF-105 F5), so the history never holds a running call's
 // turns: on any error it is what it was before the call. The error is the one
-// that stopped the call, unwrapped, and the turns the call made, tool results
-// included, are kept for UnsavedTurns (owner decision 2, F5).
+// that stopped the call, unwrapped, and the complete turns the call made, tool
+// results included, are kept for UnsavedTurns (owner decision 2, F5): see
+// completeTurns.
 func (a *legacyAgent) chat(ctx context.Context, msg string) (Response, error) {
 	return a.run(ctx, msg, turnIO{})
 }
@@ -74,13 +76,48 @@ func (a *legacyAgent) run(ctx context.Context, msg string, tio turnIO) (Response
 	}
 	history := slices.Clip(req.Messages[:len(a.history)])
 	turns := slices.Clone(req.Messages[len(a.history):])
-	resp, turns, err := a.runToolLoop(ctx, cfg, req, history, turns, tio)
+	resp, turns, last, err := a.runToolLoop(ctx, cfg, req, history, turns, tio)
 	if err != nil {
-		a.unsaved = turns
+		a.unsaved = completeTurns(turns)
 		return resp, err
 	}
+	// The history is saved before the final turn end reaches the caller, so a
+	// caller that stops there has a saved call (BUG-127). Nothing follows the
+	// final turn end, so a stop there needs no handling.
 	a.history = append(history, turns...)
+	tio.send(AgentTurnEnd{Usage: last})
 	return resp, nil
+}
+
+// completeTurns is turns without a trailing assistant turn that is not
+// complete: a turn is complete when every tool call in it has a result. The
+// dropped turn takes the results it already has with it, so the unsaved turns
+// are always valid to send, and a retry asks the model again (BUG-127, owner,
+// 2026-11-28). A tool that already ran is not undone.
+func completeTurns(turns []Message) []Message {
+	last := -1
+	for i, m := range turns {
+		if m.Role == "assistant" {
+			last = i
+		}
+	}
+	if last < 0 {
+		return turns
+	}
+	answered := map[string]bool{}
+	for _, m := range turns[last+1:] {
+		for _, p := range m.Parts {
+			if p.ToolResult != nil {
+				answered[p.ToolResult.ToolUseID] = true
+			}
+		}
+	}
+	for _, p := range turns[last].Parts {
+		if p.ToolCall != nil && !answered[p.ToolCall.ID] {
+			return turns[:last]
+		}
+	}
+	return turns
 }
 
 // turnIO says how a step sends its turn and reports what happens in it. The
@@ -102,8 +139,10 @@ func (t turnIO) send(ev AgentEvent) bool {
 // runToolLoop runs step until a turn asks for no tool, or until max
 // iterations. req is the prepared Request; each turn sends it with the history
 // and the call's turns so far, and returns those turns. Prompt and Stream both
-// loop here (ADR-111 AGS-003 STEP-005); tio says how each turn is sent.
-func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Request, history, turns []Message, tio turnIO) (Response, []Message, error) {
+// loop here (ADR-111 AGS-003 STEP-005); tio says how each turn is sent. On
+// success it also returns the final turn's usage, for the final turn end that
+// run sends once the history is saved.
+func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Request, history, turns []Message, tio turnIO) (Response, []Message, Usage, error) {
 	// Seeded from the first turn, not from a zero value: absorbing addition's
 	// identity is a REPORTED zero, and an all-unreported seed would absorb every
 	// turn to nothing (ADR-081 AVAIL-005).
@@ -123,18 +162,18 @@ func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Req
 		}
 		if err != nil {
 			if res.roundTripFailed {
-				return Response{}, turns, err
+				return Response{}, turns, Usage{}, err
 			}
-			return Response{Usage: totalUsage}, turns, err
+			return Response{Usage: totalUsage}, turns, Usage{}, err
 		}
 		if res.done {
 			resp := res.resp
 			resp.Usage = totalUsage
-			return resp, turns, nil
+			return resp, turns, res.resp.Usage, nil
 		}
 	}
 
-	return Response{Usage: totalUsage}, turns, fmt.Errorf("max tool iterations (%d) reached", a.opts.maxToolIterations)
+	return Response{Usage: totalUsage}, turns, Usage{}, fmt.Errorf("max tool iterations (%d) reached", a.opts.maxToolIterations)
 }
 
 // stepResult is what one step returns beside its error.
@@ -149,7 +188,8 @@ type stepResult struct {
 	// roundTripFailed is set when the request could not be sent or its reply
 	// not decoded; Prompt then returns a zero Response, as it always has.
 	roundTripFailed bool
-	// done is set when the turn asked for no tool: the call is finished.
+	// done is set when the turn asked for no tool: the call is finished. Its
+	// turn end is not sent yet: run sends it once the history is saved.
 	done bool
 }
 
@@ -239,10 +279,13 @@ func (a *legacyAgent) step(ctx context.Context, cfg providerSpec, req Request, h
 			return res, errStreamStopped
 		}
 	}
+	if len(calls) == 0 {
+		res.done = true
+		return res, nil
+	}
 	if !tio.send(AgentTurnEnd{Usage: resp.Usage}) {
 		return res, errStreamStopped
 	}
-	res.done = len(calls) == 0
 	return res, nil
 }
 

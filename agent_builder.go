@@ -79,12 +79,16 @@ func (b *Agent) Messages() []Message {
 	return copyMessages(b.state.agent.history)
 }
 
-// UnsavedTurns returns the turns of the last Prompt call when it failed, in
-// order: the user turn, then each assistant turn and tool result the call made
-// (HANDOFF-105 F5, owner decision 2). A failed call leaves the history as it
-// was, so these turns are in no history. Empty after a call that succeeded,
-// after a call rejected before it started, and before the first Prompt call.
-// The copies follow the Messages rules.
+// UnsavedTurns returns the turns of the last Prompt or Stream call when it
+// failed or was stopped, in order: the user turn, then each complete assistant
+// turn and its tool results (HANDOFF-105 F5, owner decision 2). An assistant
+// turn is complete when every tool call in it has a result; a last turn that
+// is not complete is dropped with the results it has, so these turns are
+// always valid to send. Tools that ran are not undone, so a retry runs them
+// again. A failed call leaves the history as it was, so these turns are in no
+// history. Empty after a call that succeeded, after a call rejected before it
+// started, after a Stream call that failed on an unsupported API shape, and
+// before the first call. The copies follow the Messages rules.
 func (b *Agent) UnsavedTurns() []Message {
 	if b.state == nil || b.state.agent == nil {
 		return nil

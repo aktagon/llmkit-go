@@ -59,10 +59,13 @@ func (AgentTurnEnd) agentEvent()    {}
 //	}
 //	resp := s.Response()
 //
-// The call's turns join the Agent's history only when the stream completes.
-// An error, or a break out of the range loop, leaves the history as it was
-// and keeps the call's turns for UnsavedTurns, as a failed Prompt does.
-// Breaking the loop stops the stream; Err() then returns nil.
+// Breaking the range loop stops the stream; Err() then returns nil. A tool
+// runs only after the loop has taken its AgentToolCall, so a break at that
+// event means the tool never runs. The call's turns join the Agent's history
+// before the final AgentTurnEnd is yielded, so a break there leaves the call
+// saved. An error, or an earlier break, leaves the history as it was and keeps
+// the call's complete turns for UnsavedTurns, as a failed Prompt does. Tools
+// that already ran are not undone.
 type AgentStream struct {
 	ctx      context.Context
 	agent    *legacyAgent
@@ -84,6 +87,9 @@ func (b *Agent) Stream(ctx context.Context, msg string) *AgentStream {
 		}
 	}
 	s.agent = b.state.agent
+	// Every Stream call clears the unsaved turns of the call before, a call
+	// rejected here included, as Prompt's run does (BUG-127).
+	s.agent.unsaved = nil
 	s.tio, s.err = streamTurnIO(s.agent.provider.Name)
 	return s
 }

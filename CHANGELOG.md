@@ -16,14 +16,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before the tool runs, `AgentToolResult` after the tool ran, and
   `AgentTurnEnd` with that turn's usage. After the loop, `Response()` returns
   the same Response `Prompt` would return, with usage summed over the turns,
-  and `Err()` returns any error that ended the call. The call's turns join the
-  history only when the stream completes; an error or a `break` leaves the
-  history unchanged and keeps the turns in `UnsavedTurns`. Middleware sees the
+  and `Err()` returns any error that ended the call. To stop, `break` out of
+  the range loop. A tool runs only after you have taken its `AgentToolCall`,
+  so a `break` at that event means the tool never runs. The call's turns join
+  the history before the last `AgentTurnEnd` reaches you, so a `break` there
+  leaves the call saved. An error or an earlier `break` leaves the history
+  unchanged and keeps the call's complete turns in `UnsavedTurns`. Middleware sees the
   same events as for `Prompt`. It works on Chat Completions providers; on
   another API shape it fails with a `*ValidationError` that names the shape.
 - **`StreamError`.** A stream that cannot be read to a complete turn returns a
   `*StreamError` with a `Kind`: `StreamTooLarge` (`"too_large"`),
   `StreamIncomplete` (`"incomplete"`) or `StreamMalformed` (`"malformed"`).
+
+### Fixed
+
+- **`UnsavedTurns` holds only complete turns.** A model turn is complete when
+  every tool call in it has a result. After an error, a middleware veto or a
+  stopped stream, in `Prompt` and in `Stream`, a last model turn that is not
+  complete is dropped together with the results it already has. The unsaved
+  turns are therefore always valid to send back, and a retry asks the model
+  again. Tools that already ran are not undone, so a retry runs them again.
+- **Every `Stream` call clears `UnsavedTurns`** of the call before, including
+  a `Stream` that fails at once on an unsupported API shape.
 
 ### Changed
 
