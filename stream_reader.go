@@ -19,9 +19,9 @@ var errStreamStopped = fmt.Errorf("stream stopped by the caller: %w", context.Ca
 
 // streamRead is what the stream reader returns.
 type streamRead struct {
-	// usage and fields are read by the stream locators; both are zero when
+	// Usage and fields are read by the stream locators; both are zero when
 	// the shape rebuilds the turn.
-	usage  Usage
+	Usage  Usage
 	fields streamFields
 	// body is the one-shot body rebuilt from the frames (ADR-111 TRB-004),
 	// nil when the shape declares no turn-rebuild rows.
@@ -132,7 +132,7 @@ func readStream(body io.Reader, provider string, streamCfg *internalproviders.St
 	if !st.done && (streamCfg.DoneSignal != "" || streamCfg.DoneEvent != "") {
 		return streamRead{}, &StreamError{Kind: StreamIncomplete, Message: "the stream ended before its end-of-stream signal"}
 	}
-	out := streamRead{usage: st.usage, fields: st.fields}
+	out := streamRead{Usage: st.Usage, fields: st.fields}
 	if rb != nil {
 		rebuilt, err := rb.finish()
 		if err != nil {
@@ -153,7 +153,7 @@ type streamState struct {
 
 	finishLoc, idLoc, modelLoc streamLocator
 
-	usage  Usage
+	Usage  Usage
 	fields streamFields
 	done   bool
 }
@@ -223,7 +223,7 @@ func (st *streamState) readLocators(parsed map[string]any, name string) {
 			if cfg.FinalBodyPath != "" {
 				final, _ = parsed[cfg.FinalBodyPath].(map[string]any)
 			}
-			readFinalBody(final, cfg, st.locs, &st.usage, &st.fields)
+			readFinalBody(final, cfg, st.locs, &st.Usage, &st.fields)
 		}
 		return
 	}
@@ -246,9 +246,9 @@ func (st *streamState) readLocators(parsed map[string]any, name string) {
 		return
 	}
 	if v := optIntPath(parsed, cfg.UsageInputPath); v != nil {
-		st.usage.Input = v
+		st.Usage.Input = v
 	}
 	if v := optIntPath(parsed, cfg.UsageOutputPath); v != nil {
-		st.usage.Output = v
+		st.Usage.Output = v
 	}
 }
