@@ -55,6 +55,12 @@ func newLegacyAgent(p Provider, req Request, tools []Tool, o *options) *legacyAg
 // that stopped the call, unwrapped, and the turns the call made, tool results
 // included, are kept for UnsavedTurns (owner decision 2, F5).
 func (a *legacyAgent) chat(ctx context.Context, msg string) (Response, error) {
+	return a.run(ctx, msg, turnIO{})
+}
+
+// run is chat with each turn sent as tio says: Prompt sends it one-shot,
+// Stream streams it (ADR-111 AGS-003). The history rules are chat's.
+func (a *legacyAgent) run(ctx context.Context, msg string, tio turnIO) (Response, error) {
 	a.unsaved = nil
 	cfg, ok := providerSpecs()[a.provider.Name]
 	if !ok {
@@ -68,7 +74,7 @@ func (a *legacyAgent) chat(ctx context.Context, msg string) (Response, error) {
 	}
 	history := slices.Clip(req.Messages[:len(a.history)])
 	turns := slices.Clone(req.Messages[len(a.history):])
-	resp, turns, err := a.runToolLoop(ctx, cfg, req, history, turns)
+	resp, turns, err := a.runToolLoop(ctx, cfg, req, history, turns, tio)
 	if err != nil {
 		a.unsaved = turns
 		return resp, err
@@ -77,10 +83,27 @@ func (a *legacyAgent) chat(ctx context.Context, msg string) (Response, error) {
 	return resp, nil
 }
 
-// runToolLoop sends requests and executes tools until no more tool calls or
-// max iterations. req is the prepared Request; each turn sends it with the
-// history and the call's turns so far, and returns those turns.
-func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Request, history, turns []Message) (Response, []Message, error) {
+// turnIO says how a step sends its turn and reports what happens in it. The
+// zero value is Agent.Prompt: a one-shot request, and no events.
+type turnIO struct {
+	// stream, when set, streams each turn's request with these stream facts.
+	stream *internalproviders.StreamDef
+	// locs are the stream locators read with stream.
+	locs streamLocators
+	// emit receives each Agent event; false means the caller stopped.
+	emit func(AgentEvent) bool
+}
+
+// send hands ev to the caller. It reports false when the caller stopped.
+func (t turnIO) send(ev AgentEvent) bool {
+	return t.emit == nil || t.emit(ev)
+}
+
+// runToolLoop runs step until a turn asks for no tool, or until max
+// iterations. req is the prepared Request; each turn sends it with the history
+// and the call's turns so far, and returns those turns. Prompt and Stream both
+// loop here (ADR-111 AGS-003 STEP-005); tio says how each turn is sent.
+func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Request, history, turns []Message, tio turnIO) (Response, []Message, error) {
 	// Seeded from the first turn, not from a zero value: absorbing addition's
 	// identity is a REPORTED zero, and an all-unreported seed would absorb every
 	// turn to nothing (ADR-081 AVAIL-005).
@@ -88,158 +111,211 @@ func (a *legacyAgent) runToolLoop(ctx context.Context, cfg providerSpec, req Req
 	usageSeeded := false
 
 	for i := 0; i < a.opts.maxToolIterations; i++ {
-		// Build the request through the shared encoder (ADR-026 PIPE-001,
-		// ADR-098 RQC-001, RQC-017): the agent constructs no body of its own.
-		// Its history becomes the Request's Messages, and encodeChat checks
-		// every turn before the pre hook fires, as on the Text/batch path.
-		req.Messages = append(slices.Clip(history), turns...)
-		chat, err := encodeChat(a.provider, cfg, req)
-		if err != nil {
-			return Response{Usage: totalUsage}, turns, err
-		}
-		model, body := chat.req.Model, chat.body
-		headers := sendHeaders(a.provider, cfg, chat.content)
-
-		llmEvent := Event{
-			Op:            OpLLMRequest,
-			Provider:      a.provider.Name,
-			Model:         model,
-			ModelUnlisted: !chatModelListed(a.provider.Name, model),
-		}
-		llmStart := time.Now()
-		if err := firePre(ctx, a.opts.middleware, llmEvent); err != nil {
-			return Response{Usage: totalUsage}, turns, err
-		}
-
-		// Caching is a shared request-construction step (ADR-026): applied on
-		// every send path by construction, not just Text. Before this, a
-		// .caching() agent silently paid full input price every turn (BUG-004).
-		// It runs after the pre hook, as on Text and stream.
-		if a.opts.caching {
-			if err := applyCaching(ctx, body, a.provider, model, a.opts, cfg); err != nil {
-				postEv := llmEvent
-				postEv.Err = err
-				postEv.Duration = time.Since(llmStart)
-				firePost(ctx, a.opts.middleware, postEv)
-				return Response{Usage: totalUsage}, turns, err
+		res, err := a.step(ctx, cfg, req, history, turns, tio)
+		turns = res.turns
+		if res.sent {
+			// Accumulate usage through the shared reader, all six dimensions.
+			if usageSeeded {
+				totalUsage = accumulateUsage(totalUsage, res.resp.Usage)
+			} else {
+				totalUsage, usageSeeded = res.resp.Usage, true
 			}
 		}
-
-		jsonBody, err := marshalWire(body)
 		if err != nil {
-			wrapped := fmt.Errorf("marshal request: %w", err)
-			postEv := llmEvent
-			postEv.Err = wrapped
-			postEv.Duration = time.Since(llmStart)
-			firePost(ctx, a.opts.middleware, postEv)
-			return Response{}, turns, wrapped
-		}
-
-		url := sendURL(a.provider, cfg, requestPath(cfg, model))
-		var respBody []byte
-		if cfg.AuthScheme == internalproviders.AuthSigV4 {
-			region := os.Getenv(cfg.RegionEnvVar)
-			secretKey := os.Getenv(cfg.SecretKeyEnvVar)
-			sessionToken := os.Getenv(cfg.SessionTokenEnvVar)
-			respBody, err = doSigV4Post(ctx, a.opts.httpClient, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
-		} else {
-			respBody, err = doPost(ctx, a.opts.httpClient, url, jsonBody, headers)
-		}
-		if err != nil {
-			postEv := llmEvent
-			postEv.Err = err
-			postEv.Duration = time.Since(llmStart)
-			firePost(ctx, a.opts.middleware, postEv)
-			// Re-parse the body only when the underlying error is an
-			// *APIError. Transport errors leave respBody non-nil but
-			// `err` is e.g. *url.Error — propagate as-is rather than
-			// panicking on the type assertion.
-			if apiErr, ok := err.(*APIError); ok && respBody != nil {
-				return Response{}, turns, parseError(a.provider.Name, apiErr.StatusCode, respBody, nil)
+			if res.roundTripFailed {
+				return Response{}, turns, err
 			}
-			return Response{}, turns, err
+			return Response{Usage: totalUsage}, turns, err
 		}
-
-		// Every turn is decoded by DecodeResponse, the one reader (ADR-076
-		// SYM-004): usage, the parts in wire order and the provider's own turn
-		// all come from it, so the loop reads no field of its own.
-		resp, err := decodeResponseRaw(a.provider.Name, cfg.ChatWireShape, respBody, a.opts.raw)
-		if err != nil {
-			postEv := llmEvent
-			postEv.Err = err
-			postEv.Duration = time.Since(llmStart)
-			firePost(ctx, a.opts.middleware, postEv)
-			return Response{}, turns, err
-		}
-
-		// Accumulate usage through the shared reader, all six dimensions.
-		turnUsage := resp.Usage
-		if usageSeeded {
-			totalUsage = accumulateUsage(totalUsage, turnUsage)
-		} else {
-			totalUsage, usageSeeded = turnUsage, true
-		}
-
-		postEv := llmEvent
-		postEv.Usage = turnUsage
-		postEv.Duration = time.Since(llmStart)
-		firePost(ctx, a.opts.middleware, postEv)
-
-		// Record the assistant turn as the response's parts: its text and its
-		// tool calls, in the order the provider sent them (owner decision 1,
-		// HANDOFF-105 F4). ProviderTurn is the same turn as the provider wrote
-		// it, and is what the NEXT request sends (ADR-085). Before F4 the loop
-		// kept only the tool calls of a tool turn, which dropped the model's
-		// text beside them.
-		turns = append(turns, Message{
-			Role:         "assistant",
-			Parts:        resp.Parts,
-			ProviderTurn: resp.ProviderTurn,
-		})
-		calls := resp.ToolCalls()
-		if len(calls) == 0 {
+		if res.done {
+			resp := res.resp
 			resp.Usage = totalUsage
 			return resp, turns, nil
-		}
-
-		// Execute tools and record results.
-		for _, tc := range calls {
-			input := toolCallArgs(tc)
-			tool := a.findTool(tc.Name)
-			if tool == nil {
-				result := fmt.Sprintf("error: unknown tool %q", tc.Name)
-				turns = append(turns, toolResultMessage(tc.ID, result))
-				continue
-			}
-
-			toolEv := Event{
-				Op:       OpToolCall,
-				Provider: a.provider.Name,
-				Model:    model,
-				Tool:     tc.Name,
-				Args:     input,
-			}
-			toolStart := time.Now()
-			if err := firePre(ctx, a.opts.middleware, toolEv); err != nil {
-				return Response{Usage: totalUsage}, turns, err
-			}
-
-			output, runErr := tool.Run(input)
-			if runErr != nil {
-				output = fmt.Sprintf("error: %v", runErr)
-			}
-
-			postEv := toolEv
-			postEv.Result = output
-			postEv.Err = runErr
-			postEv.Duration = time.Since(toolStart)
-			firePost(ctx, a.opts.middleware, postEv)
-
-			turns = append(turns, toolResultMessage(tc.ID, output))
 		}
 	}
 
 	return Response{Usage: totalUsage}, turns, fmt.Errorf("max tool iterations (%d) reached", a.opts.maxToolIterations)
+}
+
+// stepResult is what one step returns beside its error.
+type stepResult struct {
+	// resp is the decoded turn, with that turn's usage alone.
+	resp Response
+	// turns is the call's turns, with this step's assistant turn and tool
+	// results appended.
+	turns []Message
+	// sent is set once the round trip returned a decoded turn.
+	sent bool
+	// roundTripFailed is set when the request could not be sent or its reply
+	// not decoded; Prompt then returns a zero Response, as it always has.
+	roundTripFailed bool
+	// done is set when the turn asked for no tool: the call is finished.
+	done bool
+}
+
+// step is one turn of the agent loop (ADR-111 AGS-003, ADR-088 STEP-001..003):
+// one provider round trip plus the tool runs that turn asks for. The context
+// is passed per call, and every failure is returned.
+func (a *legacyAgent) step(ctx context.Context, cfg providerSpec, req Request, history, turns []Message, tio turnIO) (stepResult, error) {
+	res := stepResult{turns: turns}
+
+	// Build the request through the shared encoder (ADR-026 PIPE-001,
+	// ADR-098 RQC-001, RQC-017): the agent constructs no body of its own.
+	// Its history becomes the Request's Messages, and encodeChat checks
+	// every turn before the pre hook fires, as on the Text/batch path.
+	req.Messages = append(slices.Clip(history), turns...)
+	chat, err := encodeChat(a.provider, cfg, req)
+	if err != nil {
+		return res, err
+	}
+	model, body := chat.req.Model, chat.body
+	headers := sendHeaders(a.provider, cfg, chat.content)
+
+	llmEvent := Event{
+		Op:            OpLLMRequest,
+		Provider:      a.provider.Name,
+		Model:         model,
+		ModelUnlisted: !chatModelListed(a.provider.Name, model),
+	}
+	llmStart := time.Now()
+	if err := firePre(ctx, a.opts.middleware, llmEvent); err != nil {
+		return res, err
+	}
+	failPost := func(err error) {
+		postEv := llmEvent
+		postEv.Err = err
+		postEv.Duration = time.Since(llmStart)
+		firePost(ctx, a.opts.middleware, postEv)
+	}
+
+	// Caching is a shared request-construction step (ADR-026): applied on
+	// every send path by construction, not just Text. Before this, a
+	// .caching() agent silently paid full input price every turn (BUG-004).
+	// It runs after the pre hook, as on Text and stream.
+	if a.opts.caching {
+		if err := applyCaching(ctx, body, a.provider, model, a.opts, cfg); err != nil {
+			failPost(err)
+			return res, err
+		}
+	}
+
+	resp, err := a.roundTrip(ctx, cfg, model, body, headers, tio)
+	if err != nil {
+		failPost(err)
+		res.roundTripFailed = true
+		return res, err
+	}
+	res.resp, res.sent = resp, true
+
+	postEv := llmEvent
+	postEv.Usage = resp.Usage
+	postEv.Duration = time.Since(llmStart)
+	firePost(ctx, a.opts.middleware, postEv)
+
+	// Record the assistant turn as the response's parts: its text and its
+	// tool calls, in the order the provider sent them (owner decision 1,
+	// HANDOFF-105 F4). ProviderTurn is the same turn as the provider wrote
+	// it, and is what the NEXT request sends (ADR-085). Before F4 the loop
+	// kept only the tool calls of a tool turn, which dropped the model's
+	// text beside them.
+	res.turns = append(res.turns, Message{
+		Role:         "assistant",
+		Parts:        resp.Parts,
+		ProviderTurn: resp.ProviderTurn,
+	})
+
+	// Execute tools and record results.
+	calls := resp.ToolCalls()
+	for _, tc := range calls {
+		if !tio.send(AgentToolCall{Call: tc}) {
+			return res, errAgentStreamStopped
+		}
+		output, err := a.runTool(ctx, model, tc)
+		if err != nil {
+			return res, err
+		}
+		res.turns = append(res.turns, toolResultMessage(tc.ID, output))
+		if !tio.send(AgentToolResult{Result: ToolResult{ToolUseID: tc.ID, Content: output}}) {
+			return res, errAgentStreamStopped
+		}
+	}
+	if !tio.send(AgentTurnEnd{Usage: resp.Usage}) {
+		return res, errAgentStreamStopped
+	}
+	res.done = len(calls) == 0
+	return res, nil
+}
+
+// roundTrip sends one turn's body and decodes the reply with the one-shot
+// decoder, DecodeResponse (ADR-076 SYM-004): usage, the parts in wire order
+// and the provider's own turn all come from it, so the loop reads no field of
+// its own. A streamed turn decodes the body rebuilt from its frames (ADR-111
+// TRB-004).
+func (a *legacyAgent) roundTrip(ctx context.Context, cfg providerSpec, model string, body map[string]any, headers map[string]string, tio turnIO) (Response, error) {
+	if tio.stream != nil {
+		return a.streamRoundTrip(ctx, cfg, model, body, headers, tio)
+	}
+	jsonBody, err := marshalWire(body)
+	if err != nil {
+		return Response{}, fmt.Errorf("marshal request: %w", err)
+	}
+
+	url := sendURL(a.provider, cfg, requestPath(cfg, model))
+	var respBody []byte
+	if cfg.AuthScheme == internalproviders.AuthSigV4 {
+		region := os.Getenv(cfg.RegionEnvVar)
+		secretKey := os.Getenv(cfg.SecretKeyEnvVar)
+		sessionToken := os.Getenv(cfg.SessionTokenEnvVar)
+		respBody, err = doSigV4Post(ctx, a.opts.httpClient, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
+	} else {
+		respBody, err = doPost(ctx, a.opts.httpClient, url, jsonBody, headers)
+	}
+	if err != nil {
+		// Re-parse the body only when the underlying error is an
+		// *APIError. Transport errors leave respBody non-nil but
+		// `err` is e.g. *url.Error — propagate as-is rather than
+		// panicking on the type assertion.
+		if apiErr, ok := err.(*APIError); ok && respBody != nil {
+			return Response{}, parseError(a.provider.Name, apiErr.StatusCode, respBody, nil)
+		}
+		return Response{}, err
+	}
+	return decodeResponseRaw(a.provider.Name, cfg.ChatWireShape, respBody, a.opts.raw)
+}
+
+// runTool runs one tool call between its tool_call middleware events and
+// returns the result text. An unknown tool and a tool that fails both give an
+// error text the model reads; only a middleware veto is an error.
+func (a *legacyAgent) runTool(ctx context.Context, model string, tc ToolCall) (string, error) {
+	input := toolCallArgs(tc)
+	tool := a.findTool(tc.Name)
+	if tool == nil {
+		return fmt.Sprintf("error: unknown tool %q", tc.Name), nil
+	}
+
+	toolEv := Event{
+		Op:       OpToolCall,
+		Provider: a.provider.Name,
+		Model:    model,
+		Tool:     tc.Name,
+		Args:     input,
+	}
+	toolStart := time.Now()
+	if err := firePre(ctx, a.opts.middleware, toolEv); err != nil {
+		return "", err
+	}
+
+	output, runErr := tool.Run(input)
+	if runErr != nil {
+		output = fmt.Sprintf("error: %v", runErr)
+	}
+
+	postEv := toolEv
+	postEv.Result = output
+	postEv.Err = runErr
+	postEv.Duration = time.Since(toolStart)
+	firePost(ctx, a.opts.middleware, postEv)
+	return output, nil
 }
 
 // textParts is one text part, or none for empty text: Go's Part cannot
