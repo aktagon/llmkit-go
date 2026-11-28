@@ -109,14 +109,7 @@ func promptStream(ctx context.Context, p Provider, req Request, protocol string,
 		}
 	}
 
-	// Enable streaming in request body
-	if streamCfg.Param != "" {
-		body[streamCfg.Param] = true
-	}
-	// BUG-028: opt into a streamed usage frame where the provider requires it.
-	if streamCfg.UsageOptIn {
-		body["stream_options"] = map[string]any{"include_usage": true}
-	}
+	enableStreaming(body, streamCfg)
 
 	jsonBody, err := marshalWire(body)
 	if err != nil {
@@ -127,19 +120,31 @@ func promptStream(ctx context.Context, p Provider, req Request, protocol string,
 		return Response{}, fmt.Errorf("marshal request: %w", err)
 	}
 
-	// Use stream endpoint if different
-	url := sendURL(p, cfg, requestPath(cfg, model))
-	if streamCfg.Endpoint != "" {
-		url = buildStreamURL(p, cfg, streamCfg, model)
-	}
+	url := streamURL(p, cfg, streamCfg, model)
 
 	var fullText strings.Builder
-	wrappedCallback := func(chunk string) {
+	onText := func(chunk string) bool {
 		fullText.WriteString(chunk)
 		callback(chunk)
+		return true
 	}
 
-	usage, fields, err := doStreamPost(ctx, o.httpClient, p.Name, url, jsonBody, headers, streamCfg, locs, wrappedCallback)
+	rows := internalproviders.WireShapeTurnRebuild(cfg.ChatWireShape)
+	read, err := doStreamPost(ctx, o.httpClient, p.Name, url, jsonBody, headers, streamCfg, rows, locs, onText)
+	if err == nil && read.body != nil {
+		// A shape with a turn-rebuild table decodes the rebuilt body with the
+		// one-shot decoder, so the stream reads every usage dimension, created
+		// and the provider's turn, as Prompt does (ADR-111 TRB-004).
+		var resp Response
+		resp, err = decodeResponseRaw(p.Name, cfg.ChatWireShape, read.body, o.raw)
+		postEv := baseEvent
+		postEv.Usage = resp.Usage
+		postEv.Err = err
+		postEv.Duration = time.Since(start)
+		firePost(ctx, o.middleware, postEv)
+		return resp, err
+	}
+	usage, fields := read.usage, read.fields
 	postEv := baseEvent
 	postEv.Usage = usage
 	postEv.Err = err
@@ -181,6 +186,26 @@ func streamSettings(provider string, cfg providerSpec) (*internalproviders.Strea
 		ID:           cfg.StreamResponseIDPath,
 		Model:        cfg.StreamResponseModelPath,
 	}
+}
+
+// enableStreaming sets the request body fields that ask for a stream.
+func enableStreaming(body map[string]any, streamCfg *internalproviders.StreamDef) {
+	if streamCfg.Param != "" {
+		body[streamCfg.Param] = true
+	}
+	// BUG-028: opt into a streamed usage frame where the provider requires it.
+	if streamCfg.UsageOptIn {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
+}
+
+// streamURL is the URL a stream is sent to: the stream endpoint when the
+// provider declares one, else the one-shot URL.
+func streamURL(p Provider, cfg providerSpec, streamCfg *internalproviders.StreamDef, model string) string {
+	if streamCfg.Endpoint != "" {
+		return buildStreamURL(p, cfg, streamCfg, model)
+	}
+	return sendURL(p, cfg, requestPath(cfg, model))
 }
 
 // buildStreamURL constructs the streaming endpoint URL.
