@@ -40,6 +40,32 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("validation: %s - %s", e.Field, e.Message)
 }
 
+// StreamErrorKind names why a stream failed.
+type StreamErrorKind string
+
+const (
+	// StreamTooLarge: a stream limit was passed: more than 16 MiB arrived
+	// without completing an event, or a rebuilt turn grew past 16 MiB.
+	StreamTooLarge StreamErrorKind = "too_large"
+	// StreamIncomplete: the stream ended before the provider's end-of-stream
+	// signal (for Chat Completions, data: [DONE] followed by a blank line).
+	StreamIncomplete StreamErrorKind = "incomplete"
+	// StreamMalformed: the stream's frames contradict each other, such as two
+	// different ids for one response, or a text delta that is not a string.
+	StreamMalformed StreamErrorKind = "malformed"
+)
+
+// StreamError reports a stream that failed after the provider replied with
+// success: the reply broke off, broke a limit, or could not be assembled.
+type StreamError struct {
+	Kind    StreamErrorKind
+	Message string
+}
+
+func (e *StreamError) Error() string {
+	return fmt.Sprintf("stream %s: %s", e.Kind, e.Message)
+}
+
 // VideoDeleteError reports that VideoHandle.Wait has the finished video but
 // could not delete the provider's stored job (HANDOFF-109). Wait returns the
 // video in its VideoResponse as well; Video holds the same value so a caller

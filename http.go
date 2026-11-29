@@ -1,10 +1,8 @@
 package llmkit
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -370,161 +368,8 @@ type streamFields struct {
 	Body map[string]any
 }
 
-// doStreamPost sends a POST request and processes SSE events via callback.
-// Returns accumulated usage and the stream-time fields after the stream ends.
-// A bare locator is read on every parsed data frame; the last non-empty value
-// wins.
-//
-// A stream that declares final events reads usage and the locators only in
-// the body a final event carries. An error event ends the stream with an
-// *APIError of status 200 (TODO.md owner answers 1, 2 and 4).
-func doStreamPost(ctx context.Context, client *http.Client, provider, url string, body []byte, headers map[string]string,
-	streamCfg *internalproviders.StreamDef, locs streamLocators, callback func(string)) (Usage, streamFields, error) {
-
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
-	if err != nil {
-		return Usage{}, streamFields{}, redactURLError(err)
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return Usage{}, streamFields{}, redactURLError(err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		data, _ := io.ReadAll(resp.Body)
-		return Usage{}, streamFields{}, parseError(provider, resp.StatusCode, data, resp.Header)
-	}
-
-	finishLoc := parseStreamFinishPath(locs.FinishReason)
-	idLoc := parseStreamFinishPath(locs.ID)
-	modelLoc := parseStreamFinishPath(locs.Model)
-
-	var usage Usage
-	var fields streamFields
-	var currentEvent string
-	scanner := bufio.NewScanner(resp.Body)
-	// Default Scanner buffer is 64KB. SSE frames carrying large
-	// structured-output JSON or tool-call arguments routinely exceed
-	// that and would silently truncate (Scanner.Err returns
-	// bufio.ErrTooLong, partial data surfaces as final response). Bump
-	// to 10MB to match the largest event sizes in practice.
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		// Parse event type
-		if strings.HasPrefix(line, "event: ") {
-			currentEvent = strings.TrimPrefix(line, "event: ")
-			continue
-		}
-
-		// Parse data
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-		data := strings.TrimPrefix(line, "data: ")
-
-		// Check done signal (data-level, e.g., OpenAI's [DONE]).
-		// [DONE] is the literal sentinel string, not JSON — bail before parsing.
-		if streamCfg.DoneSignal != "" && data == streamCfg.DoneSignal {
-			break
-		}
-
-		// Parse the data frame BEFORE the event-level done break, so a finish
-		// locator that names the done event still sees its body (ADR-013).
-		// Anthropic's locator is message_delta:delta.stop_reason.
-		var parsed map[string]any
-		parseErr := json.Unmarshal([]byte(data), &parsed)
-
-		if parseErr == nil && streamCfg.UsesEventTypes {
-			if apiErr := streamErrorEvent(provider, streamCfg, parsed, currentEvent, data); apiErr != nil {
-				return Usage{}, streamFields{}, apiErr
-			}
-		}
-
-		if len(streamCfg.FinalEvents) > 0 {
-			// The final event's body holds usage, finish reason, id and model;
-			// no other frame is read for them.
-			if parseErr == nil && slices.Contains(streamCfg.FinalEvents, currentEvent) {
-				final := parsed
-				if streamCfg.FinalBodyPath != "" {
-					final, _ = parsed[streamCfg.FinalBodyPath].(map[string]any)
-				}
-				readFinalBody(final, streamCfg, locs, &usage, &fields)
-			}
-		} else if parseErr == nil {
-			if v := finishLoc.read(parsed, currentEvent); v != "" && v != "FINISH_REASON_UNSPECIFIED" {
-				fields.FinishReason = optString(v)
-			}
-			if v := idLoc.read(parsed, currentEvent); v != "" {
-				fields.ID = optString(v)
-			}
-			if v := modelLoc.read(parsed, currentEvent); v != "" {
-				fields.Model = optString(v)
-			}
-		}
-
-		// Check done event (event-level, e.g., Anthropic's message_stop)
-		if streamCfg.UsesEventTypes && streamCfg.DoneEvent != "" && currentEvent == streamCfg.DoneEvent {
-			break
-		}
-
-		if parseErr != nil {
-			continue
-		}
-
-		// Extract text delta
-		if streamCfg.UsesEventTypes {
-			// Only process content events
-			if currentEvent == streamCfg.ContentEvent {
-				if text := extractPath(parsed, streamCfg.DeltaTextPath); text != "" && text != "<nil>" {
-					callback(text)
-				}
-			}
-			// Extract usage from usage events. Anthropic's message_delta
-			// carries the cumulative input AND output counts.
-			if currentEvent == streamCfg.UsageEvent {
-				if v := optIntPath(parsed, streamCfg.UsageInputPath); v != nil {
-					usage.Input = v
-				}
-				if v := optIntPath(parsed, streamCfg.UsageOutputPath); v != nil {
-					usage.Output = v
-				}
-			}
-		} else {
-			// Data-only stream (OpenAI, Google)
-			if text := extractPath(parsed, streamCfg.DeltaTextPath); text != "" && text != "<nil>" {
-				callback(text)
-			}
-			// Check for usage in every event (OpenAI sends it in the last chunk)
-			// Gate on REPORTED-ness, not magnitude: the old `v > 0` guard
-			// discarded a usage frame that genuinely reported zero, and a
-			// stream carries its usage in one late frame, so "present in this
-			// event" is the only correct test (ADR-081 AVAIL-001).
-			if v := optIntPath(parsed, streamCfg.UsageInputPath); v != nil {
-				usage.Input = v
-			}
-			if v := optIntPath(parsed, streamCfg.UsageOutputPath); v != nil {
-				usage.Output = v
-			}
-		}
-
-		currentEvent = ""
-	}
-
-	return usage, fields, scanner.Err()
-}
-
 // streamErrorEvent returns the *APIError an error event reports, or nil when
-// currentEvent is not one of the stream's error events. The status is 200: the
+// the frame is not one of the stream's error events. The status is 200: the
 // HTTP reply succeeded and the failure arrived in it. Retryable is set only for
 // a code the stream lists; every other code, an unknown one included, is not.
 func streamErrorEvent(provider string, streamCfg *internalproviders.StreamDef, parsed map[string]any, currentEvent, data string) *APIError {
@@ -539,6 +384,12 @@ func streamErrorEvent(provider string, streamCfg *internalproviders.StreamDef, p
 		message := ""
 		if pathPresent(parsed, ev.MessagePath) {
 			message = extractPath(parsed, ev.MessagePath)
+		}
+		// An error event with no name matches a data frame only when its
+		// message path holds a value: OpenRouter reports a mid-stream failure
+		// as an ordinary frame with a top-level error (ADR-111 TRB-007).
+		if ev.Event == "" && (message == "" || message == "<nil>") {
+			continue
 		}
 		if message == "" {
 			message = data
