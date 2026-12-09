@@ -210,6 +210,22 @@ func ImageGenConfig(provider string) *ImageGenDef {
 					MaxInputImages:     0,
 					SupportsImageInput: SupportYes,
 				},
+				{
+					ModelID:            "gpt-image-2.6-flare",
+					Label:              "GPT Image 2.6 Flare",
+					AspectRatios:       []string{},
+					ImageSizes:         []string{},
+					MaxInputImages:     0,
+					SupportsImageInput: SupportYes,
+				},
+				{
+					ModelID:            "gpt-image-2.6-sunburst",
+					Label:              "GPT Image 2.6 Sunburst",
+					AspectRatios:       []string{},
+					ImageSizes:         []string{},
+					MaxInputImages:     0,
+					SupportsImageInput: SupportYes,
+				},
 			},
 		}
 	case Openrouter:
