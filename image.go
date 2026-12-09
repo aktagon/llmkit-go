@@ -118,8 +118,10 @@ func withImageOutputFormat(s string) imageOption {
 	return func(o *imageOptions) { o.outputFormat = s }
 }
 
-// withImageBackground sets the OpenAI gpt-image-* background treatment
-// (transparent|opaque|auto). ValidationError on other providers.
+// withImageBackground sets the background treatment, in the provider's own
+// spelling: OpenAI gpt-image-* takes transparent|opaque|auto; Google
+// generateContent takes AUTO|TRANSPARENT|OPAQUE as imageConfig.background
+// (documented for gemini-nano-banana-3). ValidationError on other providers.
 func withImageBackground(s string) imageOption {
 	return func(o *imageOptions) { o.background = s }
 }
@@ -308,8 +310,8 @@ func previewImage(p Provider, req imageRequest, opts ...imageOption) ([]byte, er
 	return buildImageJSON(plan.variant, req.Model, plan.Parts, plan.o)
 }
 
-// validateImageShapeOptions is the per-request-shape knob validation. Quality, OutputFormat, Background
-// are OpenAI-only on the wire; Count (n) is OpenAI + xAI + Recraft;
+// validateImageShapeOptions is the per-request-shape knob validation. Quality and OutputFormat
+// are OpenAI-only on the wire; Background is OpenAI + Google; Count (n) is OpenAI + xAI + Recraft;
 // Mask rides only the OpenAI multipart edits body. Catch
 // mismatches here so the runtime returns a clean ValidationError
 // instead of shipping the field and waiting for the provider to
@@ -330,13 +332,11 @@ func validateImageShapeOptions(providerName, shape string, o *imageOptions) erro
 		if o.outputFormat != "" {
 			return &ValidationError{Field: "output_format", Message: "not supported by " + providerName}
 		}
-		if o.background != "" {
-			return &ValidationError{Field: "background", Message: "not supported by " + providerName}
-		}
 		if o.count != nil {
 			return &ValidationError{Field: "count", Message: "not supported by " + providerName}
 		}
-		// safetySettings valid for InlineParts (Google); wired in buildImageBody
+		// background and safetySettings are valid for InlineParts (Google);
+		// wired in buildImageBody
 	case internalproviders.JSONInlineRefs: // xAI Grok
 		if o.quality != "" {
 			return &ValidationError{Field: "quality", Message: "not supported by " + providerName}
@@ -856,6 +856,9 @@ func buildImageBody(parts []Part, o *imageOptions) map[string]any {
 	}
 	if o.imageSize != "" {
 		imgConfig["imageSize"] = o.imageSize
+	}
+	if o.background != "" {
+		imgConfig["background"] = o.background
 	}
 	if len(imgConfig) > 0 {
 		genConfig["imageConfig"] = imgConfig
