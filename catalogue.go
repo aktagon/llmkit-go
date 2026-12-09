@@ -40,6 +40,7 @@ var compiledInModels = []ModelInfo{
 	{ID: "gemini-3.5-flash-lite", Provider: Provider{Name: "google"}, Capabilities: []Capability{CapChatCompletion, CapToolCalling, CapReasoning}, DisplayName: "Gemini 3.5 Flash-Lite", Description: "Stable version of Gemini 3.5 Flash-Lite", ContextWindow: 1048576, MaxOutput: 65536},
 	{ID: "gemini-3.8-flash", Provider: Provider{Name: "google"}, Capabilities: []Capability{CapChatCompletion, CapToolCalling, CapReasoning}, DisplayName: "Gemini 3.8 Flash", Description: "Stable version of Gemini 3.8 Flash", ContextWindow: 1048576, MaxOutput: 65536},
 	{ID: "gemini-nano-banana-2.1", Provider: Provider{Name: "google"}, Capabilities: []Capability{CapImageGeneration}, DisplayName: "Nano Banana 2.1", Description: "Gemini Nano Banana 2.1", ContextWindow: 131072, MaxOutput: 32768},
+	{ID: "gemini-nano-banana-3", Provider: Provider{Name: "google"}, Capabilities: []Capability{CapImageGeneration}, DisplayName: "Nano Banana 3", Description: "Gemini Nano Banana 3", ContextWindow: 131072, MaxOutput: 65536},
 	{ID: "gpt-4o", Provider: Provider{Name: "openai"}, Capabilities: []Capability{CapChatCompletion, CapToolCalling}},
 	{ID: "gpt-4o-mini", Provider: Provider{Name: "openai"}, Capabilities: []Capability{CapChatCompletion, CapToolCalling}},
 	{ID: "gpt-5", Provider: Provider{Name: "openai"}, Capabilities: []Capability{CapChatCompletion, CapToolCalling, CapReasoning}},
@@ -72,6 +73,7 @@ var ontologyCapabilities = map[string]map[string][]Capability{
 		"gemini-3.5-flash-lite":  []Capability{CapChatCompletion, CapToolCalling, CapReasoning},
 		"gemini-3.8-flash":       []Capability{CapChatCompletion, CapToolCalling, CapReasoning},
 		"gemini-nano-banana-2.1": []Capability{CapImageGeneration},
+		"gemini-nano-banana-3":   []Capability{CapImageGeneration},
 	},
 	"openai": {
 		"gpt-4o":      []Capability{CapChatCompletion, CapToolCalling},

@@ -106,6 +106,14 @@ func ImageGenConfig(provider string) *ImageGenDef {
 					MaxInputImages:     0,
 					SupportsImageInput: SupportYes,
 				},
+				{
+					ModelID:            "gemini-nano-banana-3",
+					Label:              "Nano Banana 3",
+					AspectRatios:       []string{"16:9", "1:1", "1:4", "1:8", "21:9", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16"},
+					ImageSizes:         []string{"1K", "2K", "4K", "8K"},
+					MaxInputImages:     0,
+					SupportsImageInput: SupportYes,
+				},
 			},
 		}
 	case Grok:
