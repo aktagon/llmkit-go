@@ -282,7 +282,7 @@ Provider knobs are typed chain methods on `*Image`:
 | ------------------- | --------------------------- | ---------------- |
 | `Quality(s)`        | OpenAI gpt-image-\*         | `quality`        |
 | `OutputFormat(s)`   | OpenAI gpt-image-\*         | `output_format`  |
-| `Background(s)`     | OpenAI gpt-image-\*         | `background`     |
+| `Background(s)`     | OpenAI + Google             | `background`     |
 | `Count(n)`          | OpenAI + xAI Grok           | `n`              |
 | `Mask(mime, bytes)` | OpenAI gpt-image-\* (edits) | multipart `mask` |
 
@@ -291,6 +291,11 @@ or xAI builder returns `ValidationError` immediately, without an HTTP
 round-trip. Provider knobs that don't yet have typed methods (OpenAI:
 `output_compression`, `moderation`) remain reachable via `ExtraFields`,
 which is unvalidated and freeform.
+
+`Background` takes the provider's own values. OpenAI takes `transparent`,
+`opaque` or `auto`. Google takes `TRANSPARENT`, `OPAQUE` or `AUTO`, sends
+them as `imageConfig.background`, and documents the setting for
+`gemini-nano-banana-3`.
 
 ```go
 c := llmkit.New(providers.OpenAI, key)
