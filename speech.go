@@ -187,7 +187,7 @@ func dispatchSpeechHTTP(
 ) ([]byte, error) {
 	// Speech base: explicit override > the config's distinct speech base
 	// (MiniMax, HANDOFF-094) > chat base — the musicBaseURL contract.
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = sgCfg.BaseURL
 	}

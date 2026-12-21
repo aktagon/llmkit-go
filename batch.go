@@ -68,7 +68,7 @@ func submitBatch(ctx context.Context, p Provider, reqs []Request, o *options) (B
 	}
 
 	// Build URL and headers
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}
@@ -214,7 +214,7 @@ func newBatchAdapter(handle BatchHandle, o *options) (batchAdapter, error) {
 		return batchAdapter{}, fmt.Errorf("batch polling not available for %s", p.Name)
 	}
 
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}

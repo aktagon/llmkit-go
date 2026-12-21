@@ -152,7 +152,7 @@ func applyResourceCaching(ctx context.Context, body map[string]any, p Provider, 
 	}
 
 	// Build URL
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}

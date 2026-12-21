@@ -460,7 +460,7 @@ func dispatchImageHTTP(
 ) ([]byte, error) {
 	url := buildImageURL(p, cfg, model)
 	if variant.Endpoint != "" {
-		base := p.BaseURL
+		base := p.baseURLOverride()
 		if base == "" {
 			base = cfg.BaseURL
 		}
@@ -881,7 +881,7 @@ func buildImageBody(parts []Part, o *imageOptions) map[string]any {
 // buildImageURL substitutes the per-call image-gen model into the provider's
 // endpoint template (Google reuses the main generateContent endpoint).
 func buildImageURL(p Provider, cfg providerSpec, model string) string {
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}

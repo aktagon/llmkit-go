@@ -681,8 +681,8 @@ func cloneStringMap(m map[string]string) map[string]string {
 // relative paths joined to this base — never absolute — so the host stays a
 // fact, overridable and mockable.
 func videoBaseURL(p Provider, cfg providerSpec, vgCfg *internalproviders.VideoGenDef) string {
-	if p.BaseURL != "" {
-		return p.BaseURL
+	if p.baseURLOverride() != "" {
+		return p.baseURLOverride()
 	}
 	base := cfg.BaseURL
 	if vgCfg.VideoBaseURL != "" {
