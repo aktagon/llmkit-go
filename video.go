@@ -314,7 +314,7 @@ func dispatchVideoSubmit(
 
 	// {model} in the submit endpoint is substituted with the per-call model
 	// (Veo's :predictLongRunning path); a no-op for providers that carry the
-	// model in the body. Query-param auth (Google ?key=) is appended last.
+	// model in the body. Query-param auth (?key=) is appended last.
 	submitEndpoint := strings.ReplaceAll(variant.Endpoint, "{model}", model)
 	submitURL := appendVideoAuth(base+submitEndpoint, p, cfg)
 
@@ -1237,10 +1237,9 @@ func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cf
 }
 
 // appendVideoAuth appends the provider's query-param API key to a video URL
-// when the provider authenticates that way (Google ?key=); a no-op for
-// bearer-header providers (every other video provider). Picks ? or & based on
-// whether the URL already carries a query string (the Files-API download URI
-// arrives with ?alt=media).
+// when the provider authenticates that way (a query-param provider); a no-op
+// for header-auth providers (every video provider today). Picks ? or & based
+// on whether the URL already carries a query string.
 func appendVideoAuth(url string, p Provider, cfg providerSpec) string {
 	if cfg.AuthScheme != internalproviders.AuthQueryParamKey {
 		return url

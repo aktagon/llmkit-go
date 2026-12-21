@@ -349,7 +349,7 @@ func joinLyricsText(parts []Part) string {
 
 // buildMusicURL substitutes the per-call model into the provider's endpoint
 // template (Gemini reuses the main generateContent endpoint) and appends the
-// query auth key for query-param-key providers (Google).
+// query auth key for a query-param provider.
 func buildMusicURL(p Provider, cfg providerSpec, mgCfg *internalproviders.MusicGenDef, model string) string {
 	base := musicBaseURL(p, cfg, mgCfg)
 	endpoint := mgCfg.GenEndpoint

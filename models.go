@@ -349,8 +349,8 @@ func wrapInList(body []byte, envelopeField string) []byte {
 	return []byte(`{"` + envelopeField + `":[` + string(body) + `]}`)
 }
 
-// buildCatalogueURL returns base + endpoint, splicing query-param auth
-// (Google's ?key=) directly into the URL the same way sendURL does for
+// buildCatalogueURL returns base + endpoint, splicing a query-param
+// provider's key directly into the URL the same way sendURL does for
 // the prompt path.
 func buildCatalogueURL(p Provider, pcfg providerSpec, endpoint string) string {
 	base := p.BaseURL
@@ -369,9 +369,9 @@ func buildCatalogueURL(p Provider, pcfg providerSpec, endpoint string) string {
 
 // buildCatalogueHeaders attaches the provider-appropriate auth header.
 // Anthropic uses x-api-key (AuthHeaderAPIKey) + the anthropic-version
-// required header; OpenAI uses Authorization: Bearer; Google reads from
-// the query param so this returns no auth header but still attaches
-// any RequiredHeader (none for Google catalogue today).
+// required header; OpenAI uses Authorization: Bearer; Google uses
+// x-goog-api-key (AuthHeaderAPIKey). A query-param provider gets no auth
+// header here but still gets any RequiredHeader.
 func buildCatalogueHeaders(p Provider, pcfg providerSpec) map[string]string {
 	headers := map[string]string{}
 	switch pcfg.AuthScheme {
