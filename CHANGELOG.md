@@ -29,7 +29,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upload or a delete is `Retryable`.** These reported `Retryable` false for
   every status. A retry loop on `Retryable` now retries them.
 
+## [4.3.0] — 2026-12-21
+
+### Added
+
+- **Three image models.** `gemini-nano-banana-3` on Google, and
+  `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` on OpenAI, are in the
+  image model list. `gemini-nano-banana-3` is also in the model catalogue.
+- **The `8K` image size.** `8K` is in the list of image sizes of
+  `gemini-nano-banana-3`, beside `1K`, `2K` and `4K`. Set it with
+  `ImageSize("8K")`.
+- **Image background on Google.** `Image.Background(s)` now works with Google:
+  the value goes out as `imageConfig.background`. Before, the SDK refused it for Google with
+  a validation error. The value is the provider's own spelling:
+  Google takes `TRANSPARENT`, `OPAQUE` or `AUTO`, and OpenAI takes
+  `transparent`, `opaque` or `auto`. Google documents the setting for
+  `gemini-nano-banana-3`, where `TRANSPARENT` returns a PNG with an alpha
+  channel.
+
 ## [4.2.0] — 2026-11-29
+
+This version was not published. Its changes ship in 4.3.0.
 
 ### Added
 
