@@ -216,7 +216,6 @@ func buildStreamURL(p Provider, cfg providerSpec, streamCfg *internalproviders.S
 	}
 	endpoint := streamCfg.Endpoint
 	endpoint = strings.ReplaceAll(endpoint, "{model}", model)
-	endpoint = strings.ReplaceAll(endpoint, "{apiKey}", p.APIKey)
 
 	return base + endpoint
 }
@@ -539,15 +538,12 @@ func requestPath(cfg providerSpec, model string) string {
 }
 
 // sendURL turns a keyless request path into the URL the send path posts to:
-// the client's base URL, the region, and the key where the provider takes it
-// in the URL (an {apiKey} template).
+// the client's base URL and the region. The key never enters the URL.
 func sendURL(p Provider, cfg providerSpec, path string) string {
 	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}
-
-	path = strings.ReplaceAll(path, "{apiKey}", p.APIKey)
 
 	// Handle {region} placeholder (Bedrock)
 	if cfg.RegionEnvVar != "" {
