@@ -177,7 +177,7 @@ func applyResourceCaching(ctx context.Context, body map[string]any, p Provider, 
 		// honestly: llmkit never invents the provider's size floor, it
 		// reports whatever the provider rejected with.
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			err = parseError(p.Name, apiErr.StatusCode, respBody, nil)
+			err = parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
 		}
 		wrapped := fmt.Errorf("cache create request: %w", err)
 		postEv := baseEvent

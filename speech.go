@@ -100,7 +100,7 @@ func generateSpeech(ctx context.Context, p Provider, req speechRequest, opts ...
 	respBody, err := dispatchSpeechHTTP(ctx, client, p, cfg, sgCfg, req, headers)
 	if err != nil {
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			err = withHint(parseError(p.Name, apiErr.StatusCode, respBody, nil), speechHint(model, req))
+			err = withHint(parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter), speechHint(model, req))
 		}
 		postEv := baseEvent
 		postEv.Err = err

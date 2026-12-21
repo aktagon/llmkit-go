@@ -106,7 +106,7 @@ func generateMusic(ctx context.Context, p Provider, req musicRequest, opts ...mu
 		postEv.Duration = time.Since(start)
 		firePost(ctx, o.middleware, postEv)
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			return MusicResponse{}, parseError(p.Name, apiErr.StatusCode, respBody, nil)
+			return MusicResponse{}, parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
 		}
 		return MusicResponse{}, err
 	}
