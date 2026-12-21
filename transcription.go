@@ -537,8 +537,8 @@ func normalizeAudioPart(parts []Part) (url string, raw []byte, err error) {
 // the provider's chat base. Submit/poll/upload endpoints are always relative
 // paths joined to this base.
 func transcriptionBaseURL(p Provider, cfg providerSpec) string {
-	if p.BaseURL != "" {
-		return p.BaseURL
+	if p.baseURLOverride() != "" {
+		return p.baseURLOverride()
 	}
 	return cfg.BaseURL
 }

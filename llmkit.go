@@ -210,7 +210,7 @@ func streamURL(p Provider, cfg providerSpec, streamCfg *internalproviders.Stream
 
 // buildStreamURL constructs the streaming endpoint URL.
 func buildStreamURL(p Provider, cfg providerSpec, streamCfg *internalproviders.StreamDef, model string) string {
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}
@@ -267,7 +267,7 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 	}
 
 	// Build upload URL
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}
@@ -554,7 +554,7 @@ func requestPath(cfg providerSpec, model string) string {
 // the client's base URL, the region, and the key where the provider takes it
 // in the URL (a query-param provider's key, an {apiKey} template).
 func sendURL(p Provider, cfg providerSpec, path string) string {
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}

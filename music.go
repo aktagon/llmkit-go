@@ -260,8 +260,8 @@ func buildMusicWire(p Provider, cfg providerSpec, mgCfg *internalproviders.Music
 // transport and the first music wire golden could not be minted at all until
 // the host became a fact and the endpoint a relative path.
 func musicBaseURL(p Provider, cfg providerSpec, mgCfg *internalproviders.MusicGenDef) string {
-	if p.BaseURL != "" {
-		return p.BaseURL
+	if p.baseURLOverride() != "" {
+		return p.baseURLOverride()
 	}
 	if mgCfg.BaseURL != "" {
 		return mgCfg.BaseURL

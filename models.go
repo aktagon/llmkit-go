@@ -137,7 +137,7 @@ func (b *ScopedModels) cached() ([]internalproviders.ParsedModelRecord, bool) {
 // The key stays in memory only.
 func (b *ScopedModels) cacheKey() string {
 	p := b.client.provider.toProvider("")
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = providerSpecs()[b.target.Name].BaseURL
 	}
@@ -353,7 +353,7 @@ func wrapInList(body []byte, envelopeField string) []byte {
 // provider's key directly into the URL the same way sendURL does for
 // the prompt path.
 func buildCatalogueURL(p Provider, pcfg providerSpec, endpoint string) string {
-	base := p.BaseURL
+	base := p.baseURLOverride()
 	if base == "" {
 		base = pcfg.BaseURL
 	}

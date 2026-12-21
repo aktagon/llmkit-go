@@ -2,6 +2,7 @@ package llmkit
 
 import (
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,14 @@ type Provider struct {
 	// (Client.Timeout, BUG-062). Zero means the 600 s default, so a
 	// Provider built by hand still times out; negative disables it.
 	Timeout time.Duration
+}
+
+// baseURLOverride is the caller's base URL with trailing slashes removed, or
+// "" when the caller set none. Every request URL built from the override
+// reads it here, so "https://gateway.example/" and "https://gateway.example"
+// give the same request path (BUG-064). The stored BaseURL is not changed.
+func (p Provider) baseURLOverride() string {
+	return strings.TrimRight(p.BaseURL, "/")
 }
 
 // Tool is a callable function for the agent: its definition, which the
