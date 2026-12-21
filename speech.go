@@ -174,8 +174,8 @@ func previewSpeech(p Provider, req speechRequest, opts ...speechOption) ([]byte,
 // SpeechMiniMax is a flat-JSON POST whose response carries hex audio at
 // data.audio; SpeechXAI is a flat-JSON POST whose response body is the raw
 // audio bytes.
-// Query-param-key providers (Google) carry the key in the URL, as on every
-// other Google call; doPost redacts the URL from transport errors (VULN-001).
+// The key travels in the auth headers, never in the URL; doPost still
+// redacts the URL from transport errors (VULN-001).
 func dispatchSpeechHTTP(
 	ctx context.Context,
 	client *http.Client,
@@ -201,9 +201,6 @@ func dispatchSpeechHTTP(
 	url := endpoint
 	if !strings.HasPrefix(url, "http") {
 		url = base + endpoint
-	}
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		url += "?" + cfg.AuthQueryParam + "=" + p.APIKey
 	}
 
 	jsonBody, err := buildSpeechJSON(sgCfg, req)

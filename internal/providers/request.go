@@ -11,10 +11,9 @@ const (
 
 // Authentication schemes.
 const (
-	AuthBearerToken   = "BearerToken"
-	AuthHeaderAPIKey  = "HeaderAPIKey"
-	AuthQueryParamKey = "QueryParamKey"
-	AuthSigV4         = "SigV4"
+	AuthBearerToken  = "BearerToken"
+	AuthHeaderAPIKey = "HeaderAPIKey"
+	AuthSigV4        = "SigV4"
 )
 
 // StructuredOutputDef holds provider-specific structured output configuration.

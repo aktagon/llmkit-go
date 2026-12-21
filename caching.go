@@ -157,9 +157,6 @@ func applyResourceCaching(ctx context.Context, body map[string]any, p Provider, 
 		base = cfg.BaseURL
 	}
 	createURL := base + lc.CreateEndpoint
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		createURL += "?" + cfg.AuthQueryParam + "=" + p.APIKey
-	}
 
 	headers := map[string]string{}
 	if cfg.AuthScheme == internalproviders.AuthBearerToken {

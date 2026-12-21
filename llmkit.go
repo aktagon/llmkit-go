@@ -218,15 +218,6 @@ func buildStreamURL(p Provider, cfg providerSpec, streamCfg *internalproviders.S
 	endpoint = strings.ReplaceAll(endpoint, "{model}", model)
 	endpoint = strings.ReplaceAll(endpoint, "{apiKey}", p.APIKey)
 
-	// Handle query param auth
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		if strings.Contains(endpoint, "?") {
-			endpoint = endpoint + "&" + cfg.AuthQueryParam + "=" + p.APIKey
-		} else {
-			endpoint = endpoint + "?" + cfg.AuthQueryParam + "=" + p.APIKey
-		}
-	}
-
 	return base + endpoint
 }
 
@@ -272,9 +263,6 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 		base = cfg.BaseURL
 	}
 	uploadURL := base + fuDef.Endpoint
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		uploadURL += "?" + cfg.AuthQueryParam + "=" + p.APIKey
-	}
 
 	// Build headers
 	headers := map[string]string{}
@@ -552,17 +540,13 @@ func requestPath(cfg providerSpec, model string) string {
 
 // sendURL turns a keyless request path into the URL the send path posts to:
 // the client's base URL, the region, and the key where the provider takes it
-// in the URL (a query-param provider's key, an {apiKey} template).
+// in the URL (an {apiKey} template).
 func sendURL(p Provider, cfg providerSpec, path string) string {
 	base := p.baseURLOverride()
 	if base == "" {
 		base = cfg.BaseURL
 	}
 
-	// Handle query param auth
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		path = path + "?" + cfg.AuthQueryParam + "=" + p.APIKey
-	}
 	path = strings.ReplaceAll(path, "{apiKey}", p.APIKey)
 
 	// Handle {region} placeholder (Bedrock)
