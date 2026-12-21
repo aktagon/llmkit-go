@@ -21,7 +21,7 @@ func (b *Text) Prompt(ctx context.Context, finalText string) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	o.httpClient = withRequestTimeout(o.httpClient, p.Timeout)
+	o.httpClient = requestClient(p, o.httpClient)
 
 	if err := validateProvider(p); err != nil {
 		return Response{}, err

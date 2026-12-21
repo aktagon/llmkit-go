@@ -54,6 +54,18 @@ func withRequestTimeout(client *http.Client, d time.Duration) *http.Client {
 	return &out
 }
 
+// requestClient returns the HTTP client a provider request is sent with
+// (ADR-112). A per-call client option wins, then the Provider's HTTPClient,
+// then http.DefaultClient. The Provider's idle timeout wraps whichever is
+// chosen, on a copy: the caller's client is never modified.
+func requestClient(p Provider, perCall *http.Client) *http.Client {
+	client := perCall
+	if client == nil {
+		client = p.HTTPClient
+	}
+	return withRequestTimeout(client, p.Timeout)
+}
+
 // idleTimeoutTransport cancels a request when no response bytes arrive for
 // timeout. It wraps the caller's transport, so a caller-supplied
 // http.Client keeps its own transport settings.

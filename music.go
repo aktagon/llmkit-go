@@ -96,7 +96,7 @@ func generateMusic(ctx context.Context, p Provider, req musicRequest, opts ...mu
 		return MusicResponse{}, err
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	headers := imageAuthHeaders(p, cfg)
 
 	respBody, err := dispatchMusicHTTP(ctx, client, p, cfg, mgCfg, req.Model, parts, headers)
