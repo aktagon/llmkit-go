@@ -5,30 +5,6 @@ All notable changes to the Go SDK are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Security
-
-- **The Google API key no longer travels in the URL.** Every request to
-  Google now sends the key in the `x-goog-api-key` header. Before, the key was
-  the `?key=` query parameter, which proxies, load balancers and request logs
-  record. No API changed. A proxy or test server that read the key from
-  `?key=` must read the header.
-
-### Fixed
-
-- **A base URL that ends in `/` no longer produces `//` in the request path.**
-  A client configured with `https://gateway.example/proxy/` sent requests to
-  `/proxy//v1/...`. Every request now joins the base URL and the path with
-  one slash.
-- **`APIError.RetryAfter` is set on every call.** Only a streamed call read
-  the reply's `Retry-After` header. A text prompt, agent turn, cache create,
-  image, upload, music, speech, video submit and batch call always reported 0.
-  They now report the header's wait.
-- **A 429 or 5xx reply to a poll, a result or video download, a batch file
-  upload or a delete is `Retryable`.** These reported `Retryable` false for
-  every status. A retry loop on `Retryable` now retries them.
-
 ## [4.3.0] — 2026-12-21
 
 ### Added
@@ -46,6 +22,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `transparent`, `opaque` or `auto`. Google documents the setting for
   `gemini-nano-banana-3`, where `TRANSPARENT` returns a PNG with an alpha
   channel.
+
+### Fixed
+
+- **A base URL that ends in `/` no longer produces `//` in the request path.**
+  A client configured with `https://gateway.example/proxy/` sent requests to
+  `/proxy//v1/...`. Every request now joins the base URL and the path with
+  one slash.
+- **`APIError.RetryAfter` is set on every call.** Only a streamed call read
+  the reply's `Retry-After` header. A text prompt, agent turn, cache create,
+  image, upload, music, speech, video submit and batch call always reported 0.
+  They now report the header's wait.
+- **A 429 or 5xx reply to a poll, a result or video download, a batch file
+  upload or a delete is `Retryable`.** These reported `Retryable` false for
+  every status. A retry loop on `Retryable` now retries them.
+
+### Security
+
+- **The Google API key no longer travels in the URL.** Every request to
+  Google now sends the key in the `x-goog-api-key` header. Before, the key was
+  the `?key=` query parameter, which proxies, load balancers and request logs
+  record. No API changed. A proxy or test server that read the key from
+  `?key=` must read the header.
 
 ## [4.2.0] — 2026-11-29
 
