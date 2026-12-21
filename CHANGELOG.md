@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Google API key no longer travels in the URL.** Every request to
   Google now sends the key in the `x-goog-api-key` header. Before, the key was
   the `?key=` query parameter, which proxies, load balancers and request logs
-  record. No API changed, and callers change nothing.
+  record. No API changed. A proxy or test server that read the key from
+  `?key=` must read the header.
 
 ### Fixed
 
@@ -24,8 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the reply's `Retry-After` header. A text prompt, agent turn, cache create,
   image, upload, music, speech, video submit and batch call always reported 0.
   They now report the header's wait.
-- **A 429 or 5xx reply to a batch poll, a batch file upload or a delete is
-  `Retryable`.** These three reported `Retryable` false for every status.
+- **A 429 or 5xx reply to a poll, a result or video download, a batch file
+  upload or a delete is `Retryable`.** These reported `Retryable` false for
+  every status. A retry loop on `Retryable` now retries them.
 
 ## [4.2.0] — 2026-11-29
 
