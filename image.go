@@ -886,9 +886,6 @@ func buildImageURL(p Provider, cfg providerSpec, model string) string {
 		base = cfg.BaseURL
 	}
 	endpoint := cfg.Endpoint
-	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
-		endpoint = endpoint + "?" + cfg.AuthQueryParam + "=" + p.APIKey
-	}
 	endpoint = strings.ReplaceAll(endpoint, "{model}", model)
 	endpoint = strings.ReplaceAll(endpoint, "{apiKey}", p.APIKey)
 	return base + endpoint

@@ -18,10 +18,11 @@ import (
 	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
 )
 
-// redactURLError strips the (key-bearing) URL from a *url.Error, keeping
-// only the underlying cause, so an API key spliced into the query string
-// (a query-param provider's QueryParamKey auth, ?key=<secret>) cannot leak into logs
-// via a transport failure (DNS, connection refused, TLS, timeout).
+// redactURLError strips the URL from a *url.Error, keeping only the
+// underlying cause, so a key carried in the URL (an {apiKey} endpoint
+// template, or a key in a caller-supplied base URL) cannot leak into logs
+// via a transport failure (DNS, connection refused, TLS, timeout). No
+// provider sends its key as a query parameter.
 // Non-url.Error values pass through unchanged.
 func redactURLError(err error) error {
 	var ue *url.Error

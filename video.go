@@ -314,13 +314,13 @@ func dispatchVideoSubmit(
 
 	// {model} in the submit endpoint is substituted with the per-call model
 	// (Veo's :predictLongRunning path); a no-op for providers that carry the
-	// model in the body. Query-param auth (?key=) is appended last.
+	// model in the body.
 	submitEndpoint := strings.ReplaceAll(variant.Endpoint, "{model}", model)
-	submitURL := appendVideoAuth(base+submitEndpoint, p, cfg)
+	submitURL := base + submitEndpoint
 
 	var respBody []byte
 	if cfg.AuthScheme == internalproviders.AuthSigV4 {
-		// Bedrock signs every request (SigV4); the bearer/query-param header map
+		// Bedrock signs every request (SigV4); the auth header map
 		// does not apply. Region/secret/session come from the AWS env vars.
 		region := os.Getenv(cfg.RegionEnvVar)
 		secretKey := os.Getenv(cfg.SecretKeyEnvVar)
@@ -563,8 +563,8 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 	//     operation with a POST to {model}:fetchPredictOperation carrying
 	//     {operationName}. The model is templated from the handle; the operation
 	//     name goes in the body, not the URL.
-	//   - default: the verbatim {id} substitution and a GET on the bearer/
-	//     query-param auth path (every other provider).
+	//   - default: the verbatim {id} substitution and a GET with the
+	//     provider's auth headers (every other provider).
 	//
 	// The arms are config-disjoint by design: sigV4 keys off AuthScheme and
 	//
@@ -587,14 +587,14 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 		secretKey = os.Getenv(cfg.SecretKeyEnvVar)
 		sessionToken = os.Getenv(cfg.SessionTokenEnvVar)
 	case vertexPoll:
-		pollURL = appendVideoAuth(base+strings.ReplaceAll(vgCfg.PollEndpoint, "{model}", h.Model), p, cfg)
+		pollURL = base + strings.ReplaceAll(vgCfg.PollEndpoint, "{model}", h.Model)
 		body, marshalErr := marshalWire(map[string]any{"operationName": h.ID})
 		if marshalErr != nil {
 			return VideoResponse{}, fmt.Errorf("marshal vertex poll body: %w", marshalErr)
 		}
 		vertexPollBody = body
 	default:
-		pollURL = appendVideoAuth(videoPollURL(vgCfg.PollEndpoint, base, h.ID), p, cfg)
+		pollURL = videoPollURL(vgCfg.PollEndpoint, base, h.ID)
 	}
 
 	for {
@@ -652,7 +652,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 			// the video is in hand, unless the handle keeps it. A failed
 			// delete still returns the video (owner, 2026-10-29).
 			if vgCfg.DeleteEndpoint != "" && !h.KeepStored {
-				deleteURL := appendVideoAuth(videoPollURL(vgCfg.DeleteEndpoint, base, h.ID), p, cfg)
+				deleteURL := videoPollURL(vgCfg.DeleteEndpoint, base, h.ID)
 				if _, err := doDelete(ctx, client, deleteURL, headers); err != nil {
 					return resp, &VideoDeleteError{ID: h.ID, Video: resp, Err: err}
 				}
@@ -1215,8 +1215,8 @@ func videoResultFromBedrock(vgCfg *internalproviders.VideoGenDef, raw map[string
 
 // downloadVideoBytes fetches the finished video for download-delivery providers
 // (vgCfg.OutputDelivery == DeliveryDownload, e.g. OpenRouter). The poll result placed
-// the temporary fetch URI in VideoData.URL; this GETs each one (carrying the
-// provider's query-param auth when applicable) and moves the payload into
+// the temporary fetch URI in VideoData.URL; this GETs each one unchanged, with
+// the provider's auth headers, and moves the payload into
 // VideoData.Bytes, clearing URL so the source-XOR contract holds (VID-004):
 // download delivery returns bytes, never a URL.
 func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cfg providerSpec, resp VideoResponse) (VideoResponse, error) {
@@ -1225,8 +1225,7 @@ func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cf
 		if resp.Videos[i].URL == "" {
 			continue
 		}
-		fetchURL := appendVideoAuth(resp.Videos[i].URL, p, cfg)
-		data, err := doGet(ctx, client, fetchURL, headers)
+		data, err := doGet(ctx, client, resp.Videos[i].URL, headers)
 		if err != nil {
 			return VideoResponse{}, fmt.Errorf("video download: %w", err)
 		}
@@ -1234,21 +1233,6 @@ func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cf
 		resp.Videos[i].URL = ""
 	}
 	return resp, nil
-}
-
-// appendVideoAuth appends the provider's query-param API key to a video URL
-// when the provider authenticates that way (a query-param provider); a no-op
-// for header-auth providers (every video provider today). Picks ? or & based
-// on whether the URL already carries a query string.
-func appendVideoAuth(url string, p Provider, cfg providerSpec) string {
-	if cfg.AuthScheme != internalproviders.AuthQueryParamKey {
-		return url
-	}
-	sep := "?"
-	if strings.Contains(url, "?") {
-		sep = "&"
-	}
-	return url + sep + cfg.AuthQueryParam + "=" + p.APIKey
 }
 
 // videoSeedImage returns the single image-to-video seed frame, or nil on the
