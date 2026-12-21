@@ -552,14 +552,14 @@ func requestPath(cfg providerSpec, model string) string {
 
 // sendURL turns a keyless request path into the URL the send path posts to:
 // the client's base URL, the region, and the key where the provider takes it
-// in the URL (Google's query parameter, an {apiKey} template).
+// in the URL (a query-param provider's key, an {apiKey} template).
 func sendURL(p Provider, cfg providerSpec, path string) string {
 	base := p.BaseURL
 	if base == "" {
 		base = cfg.BaseURL
 	}
 
-	// Handle query param auth (Google)
+	// Handle query param auth
 	if cfg.AuthScheme == internalproviders.AuthQueryParamKey {
 		path = path + "?" + cfg.AuthQueryParam + "=" + p.APIKey
 	}

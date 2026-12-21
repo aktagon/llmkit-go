@@ -19,7 +19,7 @@ import (
 
 // redactURLError strips the (key-bearing) URL from a *url.Error, keeping
 // only the underlying cause, so an API key spliced into the query string
-// (e.g. Google's QueryParamKey auth, ?key=<secret>) cannot leak into logs
+// (a query-param provider's QueryParamKey auth, ?key=<secret>) cannot leak into logs
 // via a transport failure (DNS, connection refused, TLS, timeout).
 // Non-url.Error values pass through unchanged.
 func redactURLError(err error) error {

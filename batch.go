@@ -671,7 +671,7 @@ func buildAuthHeaders(p Provider, cfg providerSpec) map[string]string {
 }
 
 // doGet performs an HTTP GET request. Transport errors are redacted
-// (VULN-001): Google polls carry the key as ?key=.
+// (VULN-001): a query-param provider's polls carry the key as ?key=.
 func doGet(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, error) {
 	body, statusCode, err := doGetRaw(ctx, client, url, headers)
 	if err != nil {
