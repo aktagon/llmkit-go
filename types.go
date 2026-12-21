@@ -21,6 +21,11 @@ type Provider struct {
 	// (Client.Timeout, BUG-062). Zero means the 600 s default, so a
 	// Provider built by hand still times out; negative disables it.
 	Timeout time.Duration
+	// HTTPClient sends every request made from this Provider, and every
+	// poll of a job handle that stores it (Client.HTTPClient, ADR-112). nil
+	// means http.DefaultClient. A per-call client option wins over it. The
+	// client is used as given and never modified; Timeout still applies.
+	HTTPClient *http.Client
 }
 
 // baseURLOverride is the caller's base URL with trailing slashes removed, or
@@ -90,8 +95,9 @@ type options struct {
 }
 
 func defaultOptions() *options {
+	// httpClient starts nil: requestClient picks the client where the request
+	// is sent, so a per-call option can be told from the default (ADR-112).
 	return &options{
-		httpClient:        http.DefaultClient,
 		maxToolIterations: 10,
 	}
 }

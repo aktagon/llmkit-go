@@ -194,7 +194,7 @@ func generateImage(ctx context.Context, p Provider, req imageRequest, opts ...im
 		return ImageResponse{}, err
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	headers := imageAuthHeaders(p, cfg)
 
 	respBody, err := dispatchImageHTTP(ctx, client, p, cfg, variant, req.Model, parts, o, headers)

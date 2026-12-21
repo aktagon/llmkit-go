@@ -6,6 +6,7 @@
 package llmkit
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/aktagon/llmkit-go/v4/providers"
@@ -25,6 +26,10 @@ type providerConfig struct {
 	// timeout is the wait for the next response bytes, set via
 	// Client.Timeout (BUG-062); copied onto every request's Provider.
 	timeout time.Duration
+	// httpClient sends every request, set via Client.HTTPClient
+	// (ADR-112); nil means the default client. Copied onto every
+	// request's Provider.
+	httpClient *http.Client
 }
 
 // defaultTimeout is the defaultSeconds fact of Timeout.
@@ -33,7 +38,7 @@ const defaultTimeout = 600 * time.Second
 // toProvider lowers the internal config to a Provider for the
 // internal request runtime.
 func (pc providerConfig) toProvider(model string) Provider {
-	return Provider{Name: pc.name, APIKey: pc.apiKey, Model: model, BaseURL: pc.baseURL, Headers: pc.headers, Timeout: pc.timeout}
+	return Provider{Name: pc.name, APIKey: pc.apiKey, Model: model, BaseURL: pc.baseURL, Headers: pc.headers, Timeout: pc.timeout, HTTPClient: pc.httpClient}
 }
 
 // Client is the entry point for the typed-builder API. Each
@@ -138,6 +143,16 @@ func (c *Client) AddHeader(name, value string) *Client {
 // endpoint. Returns the same *Client for chaining.
 func (c *Client) BaseURL(url string) *Client {
 	c.provider.baseURL = url
+	return c
+}
+
+// HTTPClient sets the HTTP client that sends every provider request
+// of this client and of every job handle it returns. The client owns
+// proxy, certificates, mutual TLS and redirects. The Timeout setting
+// still applies. nil restores the default client. Returns the same
+// *Client for chaining.
+func (c *Client) HTTPClient(client *http.Client) *Client {
+	c.provider.httpClient = client
 	return c
 }
 

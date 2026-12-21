@@ -158,7 +158,7 @@ func submitVideo(ctx context.Context, p Provider, req videoRequest, opts ...Vide
 		return VideoHandle{}, err
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	headers := buildAuthHeaders(p, cfg)
 
 	requestID, err := dispatchVideoSubmit(ctx, client, p, cfg, vgCfg, variant, req, parts, headers)
@@ -551,7 +551,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 		headers["Ai-trace-id"] = newVideoTraceID()
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 
 	deadline := time.Now().Add(videoPollTimeout)
 

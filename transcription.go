@@ -106,7 +106,7 @@ func submitTranscription(ctx context.Context, p Provider, req transcriptionReque
 		return TranscriptionHandle{}, &ValidationError{Field: "parts", Message: p.Name + " does not accept audio bytes; pass a public audio URL"}
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	base := transcriptionBaseURL(p, cfg)
 	headers := buildAuthHeaders(p, cfg)
 
@@ -261,7 +261,7 @@ func newTranscriptionAdapter(h TranscriptionHandle, o *transcriptionOptions) (tr
 		return transcriptionAdapter{}, &ValidationError{Field: "provider", Message: p.Name + " does not support transcription"}
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	base := transcriptionBaseURL(p, cfg)
 	headers := buildAuthHeaders(p, cfg)
 	pollURL := base + strings.Replace(tcCfg.PollEndpoint, "{id}", h.ID, 1)
@@ -313,7 +313,7 @@ func transcribeSync(ctx context.Context, p Provider, req transcriptionRequest, o
 		return TranscriptionResponse{}, err
 	}
 
-	client := withRequestTimeout(o.httpClient, p.Timeout)
+	client := requestClient(p, o.httpClient)
 	base := transcriptionBaseURL(p, cfg)
 	headers := cloneStringMap(buildAuthHeaders(p, cfg))
 

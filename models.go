@@ -159,7 +159,7 @@ func (b *ScopedModels) fetchList(ctx context.Context) ([]internalproviders.Parse
 		return nil, ErrModelsNotSupported
 	}
 	provider := b.client.provider.toProvider("")
-	httpClient := withRequestTimeout(http.DefaultClient, provider.Timeout)
+	httpClient := requestClient(provider, nil)
 
 	baseEvent := Event{
 		Op:       OpModelsList,
@@ -209,7 +209,7 @@ func (b *ScopedModels) runGet(ctx context.Context, id string) (ModelInfo, error)
 		return ModelInfo{}, ErrModelsNotSupported
 	}
 	provider := b.client.provider.toProvider("")
-	httpClient := withRequestTimeout(http.DefaultClient, provider.Timeout)
+	httpClient := requestClient(provider, nil)
 
 	baseEvent := Event{
 		Op:       OpModelsList,
