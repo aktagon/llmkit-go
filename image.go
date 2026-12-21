@@ -887,7 +887,6 @@ func buildImageURL(p Provider, cfg providerSpec, model string) string {
 	}
 	endpoint := cfg.Endpoint
 	endpoint = strings.ReplaceAll(endpoint, "{model}", model)
-	endpoint = strings.ReplaceAll(endpoint, "{apiKey}", p.APIKey)
 	return base + endpoint
 }
 

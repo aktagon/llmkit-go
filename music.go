@@ -356,7 +356,6 @@ func buildMusicURL(p Provider, cfg providerSpec, mgCfg *internalproviders.MusicG
 		endpoint = cfg.Endpoint
 	}
 	endpoint = strings.ReplaceAll(endpoint, "{model}", model)
-	endpoint = strings.ReplaceAll(endpoint, "{apiKey}", p.APIKey)
 	return base + endpoint
 }
 

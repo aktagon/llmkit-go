@@ -19,8 +19,7 @@ import (
 )
 
 // redactURLError strips the URL from a *url.Error, keeping only the
-// underlying cause, so a key carried in the URL (an {apiKey} endpoint
-// template, or a key in a caller-supplied base URL) cannot leak into logs
+// underlying cause, so a key in a caller-supplied base URL cannot leak into logs
 // via a transport failure (DNS, connection refused, TLS, timeout). No
 // provider sends its key as a query parameter.
 // Non-url.Error values pass through unchanged.
