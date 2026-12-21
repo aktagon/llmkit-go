@@ -309,7 +309,7 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 		headers["X-Goog-Upload-Protocol"] = "multipart"
 	}
 
-	respBody, statusCode, err := doMultipartPost(ctx, o.httpClient, uploadURL, fuDef.FieldName, name, mime, data, extraFields, headers)
+	respBody, statusCode, retryAfter, err := doMultipartPost(ctx, o.httpClient, uploadURL, fuDef.FieldName, name, mime, data, extraFields, headers)
 	if err != nil {
 		postEv := baseEvent
 		postEv.Err = err
@@ -318,7 +318,7 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 		return File{}, err
 	}
 	if statusCode >= 400 {
-		apiErr := parseError(p.Name, statusCode, respBody, nil)
+		apiErr := parseError(p.Name, statusCode, respBody, retryAfter)
 		postEv := baseEvent
 		postEv.Err = apiErr
 		postEv.Duration = time.Since(start)

@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A client configured with `https://gateway.example/proxy/` sent requests to
   `/proxy//v1/...`. Every request now joins the base URL and the path with
   one slash.
+- **`APIError.RetryAfter` is set on every call.** Only a streamed call read
+  the reply's `Retry-After` header. A text prompt, agent turn, cache create,
+  image, upload, music, speech, video submit and batch call always reported 0.
+  They now report the header's wait.
+- **A 429 or 5xx reply to a batch poll, a batch file upload or a delete is
+  `Retryable`.** These three reported `Retryable` false for every status.
 
 ## [4.2.0] — 2026-11-29
 

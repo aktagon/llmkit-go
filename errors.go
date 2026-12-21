@@ -87,12 +87,12 @@ func (e *VideoDeleteError) Unwrap() error { return e.Err }
 
 // parseError parses provider-specific error responses into APIError.
 //
-func parseError(provider string, statusCode int, body []byte, headers http.Header) *APIError {
+func parseError(provider string, statusCode int, body []byte, retryAfter time.Duration) *APIError {
 	apiErr := &APIError{
 		Provider:   provider,
 		StatusCode: statusCode,
 		Retryable:  statusCode == 429 || statusCode >= 500,
-		RetryAfter: extractRetryAfter(headers),
+		RetryAfter: retryAfter,
 	}
 
 	cfg, ok := providerSpecs()[provider]

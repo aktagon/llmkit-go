@@ -348,12 +348,12 @@ func uploadBatchFile(ctx context.Context, client *http.Client, base string, json
 	uploadURL := base + "/v1/files"
 	fields := map[string]string{"purpose": bc.FilePurpose}
 
-	respData, statusCode, err := doMultipartPost(ctx, client, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
+	respData, statusCode, retryAfter, err := doMultipartPost(ctx, client, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
 	if err != nil {
 		return "", fmt.Errorf("batch file upload: %w", err)
 	}
 	if statusCode >= 400 {
-		return "", &APIError{StatusCode: statusCode, Message: string(respData)}
+		return "", errorReply(statusCode, respData, retryAfter)
 	}
 
 	var raw map[string]any
@@ -673,12 +673,12 @@ func buildAuthHeaders(p Provider, cfg providerSpec) map[string]string {
 // doGet performs an HTTP GET request. Transport errors are redacted
 // (VULN-001): a query-param provider's polls carry the key as ?key=.
 func doGet(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, error) {
-	body, statusCode, err := doGetRaw(ctx, client, url, headers)
+	body, statusCode, retryAfter, err := doBodylessRaw(ctx, client, "GET", url, headers)
 	if err != nil {
 		return nil, err
 	}
 	if statusCode >= 400 {
-		return body, &APIError{StatusCode: statusCode, Message: string(body)}
+		return body, errorReply(statusCode, body, retryAfter)
 	}
 	return body, nil
 }

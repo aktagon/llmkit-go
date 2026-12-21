@@ -200,7 +200,7 @@ func generateImage(ctx context.Context, p Provider, req imageRequest, opts ...im
 	respBody, err := dispatchImageHTTP(ctx, client, p, cfg, variant, req.Model, parts, o, headers)
 	if err != nil {
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			err = withHint(parseError(p.Name, apiErr.StatusCode, respBody, nil), imageHint(model, o, imageCount))
+			err = withHint(parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter), imageHint(model, o, imageCount))
 		}
 		postEv := baseEvent
 		postEv.Err = err

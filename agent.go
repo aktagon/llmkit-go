@@ -319,7 +319,7 @@ func (a *legacyAgent) roundTrip(ctx context.Context, cfg providerSpec, model str
 		// `err` is e.g. *url.Error — propagate as-is rather than
 		// panicking on the type assertion.
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			return Response{}, parseError(a.provider.Name, apiErr.StatusCode, respBody, nil)
+			return Response{}, parseError(a.provider.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
 		}
 		return Response{}, err
 	}

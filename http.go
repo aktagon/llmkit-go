@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
 )
@@ -33,18 +34,27 @@ func redactURLError(err error) error {
 // doPost sends a POST request and returns the response body.
 // On 4xx/5xx, returns the body and an error so the caller can parse provider-specific errors.
 func doPost(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, error) {
-	data, statusCode, err := doPostRaw(ctx, client, url, body, headers)
+	data, statusCode, retryAfter, err := doPostRaw(ctx, client, url, body, headers)
 	if err != nil {
 		return nil, err
 	}
 	if statusCode >= 400 {
-		return data, &APIError{
-			StatusCode: statusCode,
-			Message:    string(data),
-			Retryable:  statusCode == 429 || statusCode >= 500,
-		}
+		return data, errorReply(statusCode, data, retryAfter)
 	}
 	return data, nil
+}
+
+// errorReply is the interim *APIError every send function returns for a reply
+// with an error status: the status, the body as the message, the retryable
+// rule and the wait the reply's Retry-After header named. A caller that knows
+// the provider re-parses the body with parseError and passes the wait on.
+func errorReply(statusCode int, data []byte, retryAfter time.Duration) *APIError {
+	return &APIError{
+		StatusCode: statusCode,
+		Message:    string(data),
+		Retryable:  statusCode == 429 || statusCode >= 500,
+		RetryAfter: retryAfter,
+	}
 }
 
 // doGetRaw sends a GET request and returns body + status code without
@@ -52,49 +62,54 @@ func doPost(ctx context.Context, client *http.Client, url string, body []byte, h
 // the runtime can read provider error envelopes for scope-vs-unavailable
 // classification before deciding which sentinel to surface.
 func doGetRaw(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, int, error) {
-	return doBodylessRaw(ctx, client, "GET", url, headers)
+	// The catalogue reports sentinel errors, not an *APIError, so the
+	// Retry-After wait has no field to land in.
+	data, statusCode, _, err := doBodylessRaw(ctx, client, "GET", url, headers)
+	return data, statusCode, err
 }
 
 // doDelete sends a DELETE request and returns the response body. A 4xx/5xx
 // returns the body and an APIError, like doGet.
 func doDelete(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, error) {
-	data, statusCode, err := doBodylessRaw(ctx, client, "DELETE", url, headers)
+	data, statusCode, retryAfter, err := doBodylessRaw(ctx, client, "DELETE", url, headers)
 	if err != nil {
 		return nil, err
 	}
 	if statusCode >= 400 {
-		return data, &APIError{StatusCode: statusCode, Message: string(data)}
+		return data, errorReply(statusCode, data, retryAfter)
 	}
 	return data, nil
 }
 
 // doBodylessRaw sends a request without a body (GET, DELETE) and returns the
-// body and status code. Transport errors are redacted (VULN-001).
-func doBodylessRaw(ctx context.Context, client *http.Client, method, url string, headers map[string]string) ([]byte, int, error) {
+// body, the status code and the reply's Retry-After wait. Transport errors are
+// redacted (VULN-001).
+func doBodylessRaw(ctx context.Context, client *http.Client, method, url string, headers map[string]string) ([]byte, int, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, 0, err
 	}
-	return data, resp.StatusCode, nil
+	return data, resp.StatusCode, extractRetryAfter(resp.Header), nil
 }
 
-// doPostRaw sends a POST request and returns status code and body without error handling.
-func doPostRaw(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, int, error) {
+// doPostRaw sends a POST request and returns the body, the status code and the
+// reply's Retry-After wait, without error handling.
+func doPostRaw(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, int, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -104,16 +119,16 @@ func doPostRaw(ctx context.Context, client *http.Client, url string, body []byte
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, 0, err
 	}
 
-	return data, resp.StatusCode, nil
+	return data, resp.StatusCode, extractRetryAfter(resp.Header), nil
 }
 
 // quoteEscaper mirrors mime/multipart's escapeQuotes and additionally strips
@@ -125,11 +140,12 @@ func escapeQuotes(s string) string {
 	return quoteEscaper.Replace(s)
 }
 
-// doMultipartPost sends a multipart POST request for file uploads.
+// doMultipartPost sends a multipart POST request for file uploads and returns
+// the body, the status code and the reply's Retry-After wait.
 // If mimeType is empty, Content-Type is derived from the filename
 // extension via detectMimeType.
 func doMultipartPost(ctx context.Context, client *http.Client, url string,
-	fieldName, filename, mimeType string, data []byte, fields map[string]string, headers map[string]string) ([]byte, int, error) {
+	fieldName, filename, mimeType string, data []byte, fields map[string]string, headers map[string]string) ([]byte, int, time.Duration, error) {
 
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -137,7 +153,7 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 	// Add extra fields
 	for k, v := range fields {
 		if err := w.WriteField(k, v); err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 	}
 
@@ -149,19 +165,19 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 	h.Set("Content-Type", mimeType)
 	fw, err := w.CreatePart(h)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if _, err := fw.Write(data); err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 
 	if err := w.Close(); err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "POST", url, &buf)
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 
 	req.Header.Set("Content-Type", w.FormDataContentType())
@@ -171,16 +187,16 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, redactURLError(err)
+		return nil, 0, 0, redactURLError(err)
 	}
 	defer resp.Body.Close()
 
 	respData, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, 0, err
 	}
 
-	return respData, resp.StatusCode, nil
+	return respData, resp.StatusCode, extractRetryAfter(resp.Header), nil
 }
 
 // multipartFile is one file part inside a multipart/form-data request.
@@ -258,7 +274,7 @@ func doMultipartPostMulti(ctx context.Context, client *http.Client, url string,
 		return nil, err
 	}
 	if resp.StatusCode >= 400 {
-		return data, &APIError{StatusCode: resp.StatusCode}
+		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
 	}
 	return data, nil
 }
@@ -296,11 +312,7 @@ func doSigV4Post(ctx context.Context, client *http.Client, url string, body []by
 	}
 
 	if resp.StatusCode >= 400 {
-		return data, &APIError{
-			StatusCode: resp.StatusCode,
-			Message:    string(data),
-			Retryable:  resp.StatusCode == 429 || resp.StatusCode >= 500,
-		}
+		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
 	}
 	return data, nil
 }
@@ -337,11 +349,7 @@ func doSigV4Get(ctx context.Context, client *http.Client, url string,
 	}
 
 	if resp.StatusCode >= 400 {
-		return data, &APIError{
-			StatusCode: resp.StatusCode,
-			Message:    string(data),
-			Retryable:  resp.StatusCode == 429 || resp.StatusCode >= 500,
-		}
+		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
 	}
 	return data, nil
 }

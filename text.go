@@ -97,7 +97,7 @@ func (b *Text) Prompt(ctx context.Context, finalText string) (Response, error) {
 		// *url.Error) can leave respBody non-nil — propagate them as-is
 		// instead of panicking on the type assertion.
 		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			return Response{}, parseError(p.Name, apiErr.StatusCode, respBody, nil)
+			return Response{}, parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
 		}
 		return Response{}, err
 	}
