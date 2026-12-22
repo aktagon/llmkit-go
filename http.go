@@ -30,42 +30,71 @@ func redactURLError(err error) error {
 	return err
 }
 
-// sameOrigin reports whether targetURL has the same origin as calledURL: the
-// same scheme, host and port. Host case is ignored, and a missing port is the
-// scheme's default (80 for http, 443 for https). It is false when either URL
-// is not an absolute http or https URL.
-//
-// It is the one rule for a URL that a provider's reply names: the SDK sends
-// the provider's auth headers to such a URL only when it has the origin of
-// the URL the SDK just called. Any other URL is fetched with no auth header,
-// so a reply cannot direct the API key to another host (BUG-128).
-func sameOrigin(calledURL, targetURL string) bool {
-	origin := func(raw string) (string, bool) {
-		u, err := url.Parse(raw)
-		if err != nil || u.Hostname() == "" {
-			return "", false
-		}
-		port := u.Port()
-		switch u.Scheme {
-		case "http":
-			if port == "" {
-				port = "80"
-			}
-		case "https":
-			if port == "" {
-				port = "443"
-			}
-		default:
-			return "", false
-		}
-		return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port, true
+// urlOrigin returns the origin of an absolute http or https URL as
+// scheme://host:port. Host case is ignored, and a missing port is the
+// scheme's default (80 for http, 443 for https). ok is false for any other
+// URL.
+func urlOrigin(raw string) (origin string, ok bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "", false
 	}
-	called, ok := origin(calledURL)
+	port := u.Port()
+	switch u.Scheme {
+	case "http":
+		if port == "" {
+			port = "80"
+		}
+	case "https":
+		if port == "" {
+			port = "443"
+		}
+	default:
+		return "", false
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port, true
+}
+
+// sameOrigin reports whether targetURL has the same origin as calledURL: the
+// same scheme, host and port (urlOrigin). It is false when either URL is not
+// an absolute http or https URL.
+//
+// It is the one origin rule of the SDK, used in two places. A URL that a
+// provider's reply names gets the provider's auth headers only when it has
+// the origin of the URL the SDK just called (BUG-128). The default HTTP
+// client follows a redirect only to the origin of the request that was
+// redirected (refuseOtherOrigin).
+func sameOrigin(calledURL, targetURL string) bool {
+	called, ok := urlOrigin(calledURL)
 	if !ok {
 		return false
 	}
-	target, ok := origin(targetURL)
+	target, ok := urlOrigin(targetURL)
 	return ok && called == target
+}
+
+// refuseOtherOrigin is the CheckRedirect of the HTTP client llmkit uses when
+// the caller supplied none (ADR-112 Amendment 1). It follows a redirect only
+// when the target has the origin of the previous hop, so every hop stays on
+// the origin of the request before it. net/http drops Authorization and
+// cookies when a redirect changes the host and keeps every other header, so
+// a custom key header such as x-api-key would reach the other host.
+//
+// The error names the redirect status and the target's scheme and host. It
+// never holds the target's path or query, or a request header. It keeps the
+// limit of 10 redirects that net/http applies when CheckRedirect is nil.
+func refuseOtherOrigin(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) == 0 || sameOrigin(via[len(via)-1].URL.String(), req.URL.String()) {
+		return nil
+	}
+	status := 0
+	if req.Response != nil {
+		status = req.Response.StatusCode
+	}
+	return fmt.Errorf("redirect refused: status %d names another origin (%s://%s); llmkit's default HTTP client follows a redirect only on the origin it called", status, req.URL.Scheme, req.URL.Host)
 }
 
 // doPost sends a POST request and returns the response body. A reply outside 200-299

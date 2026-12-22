@@ -55,11 +55,22 @@ func withRequestTimeout(client *http.Client, d time.Duration) *http.Client {
 }
 
 // requestClient returns the HTTP client a provider request is sent with
-// (ADR-112): the Provider's HTTPClient when set, else http.DefaultClient. The
-// Provider's idle timeout wraps it on a copy: the caller's client is never
-// modified.
+// (ADR-112): the Provider's HTTPClient when set, else llmkit's default
+// client. The Provider's idle timeout wraps it on a copy: the caller's client
+// is never modified.
+//
+// The default client is a copy of http.DefaultClient that follows a redirect
+// only on the origin it called (refuseOtherOrigin, ADR-112 Amendment 1).
+// http.DefaultClient itself is not modified. A client the caller supplied
+// keeps its own CheckRedirect.
 func requestClient(p Provider) *http.Client {
-	return withRequestTimeout(p.HTTPClient, p.Timeout)
+	client := p.HTTPClient
+	if client == nil {
+		own := *http.DefaultClient
+		own.CheckRedirect = refuseOtherOrigin
+		client = &own
+	}
+	return withRequestTimeout(client, p.Timeout)
 }
 
 // idleTimeoutTransport cancels a request when no response bytes arrive for

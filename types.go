@@ -23,8 +23,10 @@ type Provider struct {
 	Timeout time.Duration
 	// HTTPClient sends every request made from this Provider, and every
 	// poll of a job handle that stores it (Client.HTTPClient, ADR-112). nil
-	// means http.DefaultClient. The client is used as given and never
-	// modified; Timeout still applies.
+	// means llmkit's default client: http.DefaultClient's settings, and a
+	// redirect is followed only on the origin it came from (ADR-112
+	// Amendment 1). A client set here is used as given, with its own
+	// redirect policy, and never modified; Timeout still applies.
 	HTTPClient *http.Client
 }
 

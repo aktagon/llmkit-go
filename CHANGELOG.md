@@ -184,6 +184,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the marker in the message, and no models. Before, the listing asked
   for the same pages without end.
 
+### Security
+
+- **BREAKING — the default HTTP client refuses a redirect to another
+  origin.** When you set no client with `HTTPClient`, the SDK follows a
+  redirect only when the target has the same scheme, host and port as the
+  request that was redirected. A redirect to any other origin ends the call
+  with an error that names the redirect status and the target's scheme and
+  host. Before, the redirect was followed. Go removes `Authorization` and
+  cookies when a redirect changes the host, and keeps every other header, so
+  a key in `x-api-key` or `x-goog-api-key` reached the other host. A base URL
+  that redirects to another host, for example from `http` to `https`, now
+  fails: set the final address as the base URL. To get the old behaviour,
+  supply your own client, for example `.HTTPClient(&http.Client{})`. A client
+  you supply keeps its own `CheckRedirect`. `http.DefaultClient` is not
+  modified.
+
 ## [4.4.1] — 2026-12-22
 
 ### Fixed
