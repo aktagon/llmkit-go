@@ -280,7 +280,7 @@ func flatToolTurn(parts []Part, cfg providerSpec) []map[string]any {
 	if cfg.ChatWireShape == providers.ChatAnthropic {
 		blocks := []map[string]any{}
 		for _, p := range parts {
-			blocks = append(blocks, anthropicToolResultBlock(*p.ToolResult))
+			blocks = append(blocks, anthropicToolResultBlock(*p.ToolResult, toolResultErrorEncoding(cfg)))
 		}
 		return append(out, map[string]any{"role": "user", "content": blocks})
 	}
@@ -529,7 +529,7 @@ func googleParts(parts []Part, idToName map[string]string, cfg providerSpec) []m
 			if name := idToName[r.ToolUseID]; name != "" {
 				r.ToolUseID = name
 			}
-			out = append(out, googleFunctionResponse(r))
+			out = append(out, googleFunctionResponse(r, toolResultErrorEncoding(cfg)))
 		default:
 			out = append(out, map[string]any{"text": p.Text})
 		}
@@ -696,19 +696,55 @@ func transformResponsesToolResultMsg(result ToolResult) map[string]any {
 	}
 }
 
-func anthropicToolResultBlock(result ToolResult) map[string]any {
-	return map[string]any{
+// The values of toolResultErrorEncoding: how a provider's request marks a
+// failed tool result (ADR-088 Amendment 1, STEP-014). A provider whose tool
+// result has no error field carries no value, and its request is the same for
+// a failed and a successful result.
+const (
+	// toolErrorIsErrorFlag: the tool_result block carries is_error: true.
+	toolErrorIsErrorFlag = "is_error_flag"
+	// toolErrorResponseKey: the functionResponse's response object is
+	// {error: <text>} in place of {result: <text>}.
+	toolErrorResponseKey = "error_response_key"
+	// toolErrorStatusField: the toolResult carries status: "error".
+	toolErrorStatusField = "status_field"
+)
+
+// toolResultErrorEncoding is the error encoding of cfg's provider, or "" when
+// its tool result has no error field. The encoders select on this fact, never
+// on the provider's name.
+func toolResultErrorEncoding(cfg providerSpec) string {
+	if tc := internalproviders.ToolCallConfig(cfg.Name); tc != nil {
+		return tc.ResultErrorEncoding
+	}
+	return ""
+}
+
+// The three builders below write the error field only for a result with
+// IsError set, so a successful result is the bytes it was before the flag
+// existed (STEP-015). The text is sent as it is in the result.
+
+func anthropicToolResultBlock(result ToolResult, errorEncoding string) map[string]any {
+	block := map[string]any{
 		"type":        "tool_result",
 		"tool_use_id": result.ToolUseID,
 		"content":     result.Content,
 	}
+	if result.IsError && errorEncoding == toolErrorIsErrorFlag {
+		block["is_error"] = true
+	}
+	return block
 }
 
-func googleFunctionResponse(result ToolResult) map[string]any {
+func googleFunctionResponse(result ToolResult, errorEncoding string) map[string]any {
+	key := "result"
+	if result.IsError && errorEncoding == toolErrorResponseKey {
+		key = "error"
+	}
 	return map[string]any{
 		"functionResponse": map[string]any{
 			"name":     result.ToolUseID,
-			"response": map[string]any{"result": result.Content},
+			"response": map[string]any{key: result.Content},
 		},
 	}
 }
@@ -785,7 +821,7 @@ func bedrockContent(parts []Part, cfg providerSpec) []map[string]any {
 		case p.ToolCall != nil:
 			out = append(out, requestToolCall(*p.ToolCall, cfg))
 		case p.ToolResult != nil:
-			out = append(out, bedrockToolResultBlock(*p.ToolResult))
+			out = append(out, bedrockToolResultBlock(*p.ToolResult, toolResultErrorEncoding(cfg)))
 		default:
 			out = append(out, map[string]any{"text": p.Text})
 		}
@@ -816,11 +852,13 @@ func transformBedrockToolDefs(body map[string]any, tools []ToolDefinition) {
 	body["toolConfig"] = map[string]any{"tools": defs}
 }
 
-func bedrockToolResultBlock(result ToolResult) map[string]any {
-	return map[string]any{
-		"toolResult": map[string]any{
-			"toolUseId": result.ToolUseID,
-			"content":   []map[string]any{{"text": result.Content}},
-		},
+func bedrockToolResultBlock(result ToolResult, errorEncoding string) map[string]any {
+	toolResult := map[string]any{
+		"toolUseId": result.ToolUseID,
+		"content":   []map[string]any{{"text": result.Content}},
 	}
+	if result.IsError && errorEncoding == toolErrorStatusField {
+		toolResult["status"] = "error"
+	}
+	return map[string]any{"toolResult": toolResult}
 }

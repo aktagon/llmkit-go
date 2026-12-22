@@ -44,9 +44,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`APIError.RetryAfter` reads more forms.** The wait comes from
   `retry-after-ms` first, then from `retry-after` in seconds, which may have a
   fraction, or as an HTTP date. Before, only whole seconds were read.
+- **`ToolResult.IsError`.** The field is true when the tool failed or the
+  model called a tool that is not registered. The Agent sets it. It is on the
+  tool turn in `Messages()`, on the `AgentToolResult` stream event and in a
+  saved history. `Save` writes `is_error` only when it is true, and `Load`
+  reads a history without the key as false, so a history saved by an earlier
+  version still loads. A `ToolResult` you build yourself is sent as you built
+  it: the SDK adds no `error: ` prefix and does not compare the flag with the
+  text.
 
 ### Changed
 
+- **BREAKING — a failed tool is marked as failed in the request.** When a
+  tool returns an error, or the model calls a tool that is not registered, the
+  next request tells the provider that the tool failed, where the provider has
+  a field for it. The result text still starts with `error: `.
+  - Anthropic: the `tool_result` block carries `"is_error": true`.
+  - Google: the function response is `{"error": <text>}`; before, it was
+    `{"result": <text>}`.
+  - Bedrock: the `toolResult` carries `"status": "error"`. AWS documents this
+    field for Amazon Nova and Anthropic Claude 3 and 4 models only.
+  - OpenAI, Grok, Deepseek and the other Chat Completions providers have no
+    such field. Their requests do not change.
+  - A request after a successful tool is the same as before.
+- **BREAKING — a tool that is not registered fires both `tool_call`
+  middleware events.** Before, it fired none. The post event has `Err` set to
+  `unknown tool "<name>"` and `ErrType` set to `error`, so middleware and
+  telemetry record a failure. The result text is
+  `error: unknown tool "<name>"` with the name as the model wrote it; before,
+  a name with a quote or a backslash was escaped.
+- **BREAKING — a cancelled context ends the run when a tool returns.** When
+  the context passed to `Prompt` or `Stream` is done by the time a tool
+  returns, the call returns `ctx.Err()`. The tool's result is not recorded and
+  not sent to the model, and the `tool_call` post event carries `ctx.Err()`.
+  Before, the result was recorded and the next request failed with a
+  transport error that wrapped the cancellation. A tool still receives no
+  context, so a slow tool runs to its end first. A panic in a tool is not
+  recovered, as before.
 - **BREAKING — `APIError.RetryAfter` is `*time.Duration`.** It is `nil` when
   the reply named no wait. A wait of zero now means the provider said to retry
   now; before, zero also meant "no wait named".

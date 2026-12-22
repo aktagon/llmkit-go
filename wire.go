@@ -203,9 +203,13 @@ func toSavedToolCall(tc ToolCall) savedToolCall {
 	return out
 }
 
+// wireToolRes is the serialized form of ToolResult. is_error is written only
+// when true, and a document without the key loads as false, so a history
+// saved before the flag existed still loads (ADR-088 STEP-021).
 type wireToolRes struct {
 	ToolUseID string `json:"tool_use_id"`
 	Content   string `json:"content"`
+	IsError   bool   `json:"is_error,omitempty"`
 }
 
 func (w wirePart) MarshalJSON() ([]byte, error) {

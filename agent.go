@@ -3,6 +3,7 @@ package llmkit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -270,12 +271,14 @@ func (a *legacyAgent) step(ctx context.Context, cfg providerSpec, req Request, h
 		if !tio.send(AgentToolCall{Call: tc}) {
 			return res, errStreamStopped
 		}
-		output, err := a.runTool(ctx, model, tc)
+		// One ToolResult per call: the history turn and the streamed event
+		// carry the same value, error flag included (ADR-088 STEP-020).
+		result, err := a.runTool(ctx, model, tc)
 		if err != nil {
 			return res, err
 		}
-		res.turns = append(res.turns, toolResultMessage(tc.ID, output))
-		if !tio.send(AgentToolResult{Result: ToolResult{ToolUseID: tc.ID, Content: output}}) {
+		res.turns = append(res.turns, toolResultMessage(result))
+		if !tio.send(AgentToolResult{Result: result}) {
 			return res, errStreamStopped
 		}
 	}
@@ -320,15 +323,21 @@ func (a *legacyAgent) roundTrip(ctx context.Context, cfg providerSpec, model str
 }
 
 // runTool runs one tool call between its tool_call middleware events and
-// returns the result text. An unknown tool and a tool that fails both give an
-// error text the model reads; only a middleware veto is an error.
-func (a *legacyAgent) runTool(ctx context.Context, model string, tc ToolCall) (string, error) {
+// returns its result (ADR-088 Amendment 1). It is the one place the loop
+// builds a ToolResult (STEP-020).
+//
+// A tool that returns an error and a tool nobody registered both give an
+// error result the model reads: the text starts with "error: " and IsError is
+// set. Both fire the pre and the post event, and the post event carries the
+// error (STEP-018). A panic in a tool is not recovered: it unwinds to the
+// caller (STEP-017).
+//
+// runTool returns an error, and no result, in two cases: a middleware veto,
+// and a context that is done by the time the tool returns. A tool receives no
+// context, so the loop checks after the tool ran; cancellation is never sent
+// to the model as a result (STEP-017).
+func (a *legacyAgent) runTool(ctx context.Context, model string, tc ToolCall) (ToolResult, error) {
 	input := toolCallArgs(tc)
-	tool := a.findTool(tc.Name)
-	if tool == nil {
-		return fmt.Sprintf("error: unknown tool %q", tc.Name), nil
-	}
-
 	toolEv := Event{
 		Op:       OpToolCall,
 		Provider: a.provider.Name,
@@ -338,20 +347,34 @@ func (a *legacyAgent) runTool(ctx context.Context, model string, tc ToolCall) (s
 	}
 	toolStart := time.Now()
 	if err := firePre(ctx, a.opts.middleware, toolEv); err != nil {
-		return "", err
+		return ToolResult{}, err
+	}
+	post := func(output string, err error) {
+		postEv := toolEv
+		postEv.Result = output
+		postEv.Err = err
+		postEv.Duration = time.Since(toolStart)
+		firePost(ctx, a.opts.middleware, postEv)
 	}
 
-	output, runErr := tool.Run(input)
+	var output string
+	var runErr error
+	if tool := a.findTool(tc.Name); tool == nil {
+		// The name is written as the model sent it, the same bytes in every
+		// SDK; %q would escape it.
+		runErr = errors.New(`unknown tool "` + tc.Name + `"`)
+	} else {
+		output, runErr = tool.Run(input)
+		if err := ctx.Err(); err != nil {
+			post("", err)
+			return ToolResult{}, err
+		}
+	}
 	if runErr != nil {
 		output = fmt.Sprintf("error: %v", runErr)
 	}
-
-	postEv := toolEv
-	postEv.Result = output
-	postEv.Err = runErr
-	postEv.Duration = time.Since(toolStart)
-	firePost(ctx, a.opts.middleware, postEv)
-	return output, nil
+	post(output, runErr)
+	return ToolResult{ToolUseID: tc.ID, Content: output, IsError: runErr != nil}, nil
 }
 
 // textParts is one text part, or none for empty text: Go's Part cannot
@@ -379,8 +402,8 @@ func toolCallArgs(tc ToolCall) map[string]any {
 
 // toolResultMessage is the tool turn the loop writes for one result. The
 // Agent writes one tool turn per result (ADR-100 MSG-009).
-func toolResultMessage(toolUseID, content string) Message {
-	return Message{Role: "tool", Parts: []Part{{ToolResult: &ToolResult{ToolUseID: toolUseID, Content: content}}}}
+func toolResultMessage(result ToolResult) Message {
+	return Message{Role: "tool", Parts: []Part{{ToolResult: &result}}}
 }
 
 func (a *legacyAgent) findTool(name string) *Tool {
