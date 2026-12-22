@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.1] — 2026-12-22
+
+### Fixed
+
+- **Release binaries and the Homebrew formula are available again.** Version
+  4.4.0 was published as a Go module only: its release build failed, so it
+  has no release binaries and Homebrew still installs 4.3.0. The code of
+  4.4.1 is the same as 4.4.0. A project that uses the module needs no change.
+
 ## [4.4.0] — 2026-12-22
 
 ### Added
