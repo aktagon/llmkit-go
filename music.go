@@ -105,9 +105,6 @@ func generateMusic(ctx context.Context, p Provider, req musicRequest, opts ...mu
 		postEv.Err = err
 		postEv.Duration = time.Since(start)
 		firePost(ctx, o.middleware, postEv)
-		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			return MusicResponse{}, parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
-		}
 		return MusicResponse{}, err
 	}
 
@@ -211,7 +208,7 @@ func dispatchMusicHTTP(
 	if err != nil {
 		return nil, err
 	}
-	return doPost(ctx, client, url, body, headers)
+	return doPost(ctx, client, p.Name, url, body, headers)
 }
 
 // buildMusicWire resolves the URL and serializes the body of a music request.

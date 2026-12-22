@@ -3,19 +3,38 @@ package llmkit
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // APIError represents a provider API error.
 type APIError struct {
-	Provider   string
+	Provider string
+	// StatusCode is the HTTP status of the reply. An error that arrived inside
+	// a successful reply or a stream carries that reply's status.
 	StatusCode int
-	Type       string
-	Message    string
-	Retryable  bool
-	RetryAfter time.Duration
+	// Type is the provider's error type, for example "rate_limit_error";
+	// empty when the reply named none.
+	Type string
+	// Reason is the provider's error reason, for example "API_KEY_INVALID";
+	// empty when the reply named none.
+	Reason string
+	// Message is the provider's message text, or the reply body when no
+	// message can be read from it.
+	Message string
+	// Body is the reply body as received; empty when the error has no HTTP
+	// reply behind it. A body can repeat parts of the request, so Error does
+	// not print it.
+	Body string
+	// Retryable is the provider's own answer when the reply carries one,
+	// otherwise true for status 429 and for 500 and above.
+	Retryable bool
+	// RetryAfter is the wait the reply named before a retry. It is nil when
+	// the reply named none; a zero wait means the provider said to retry now.
+	RetryAfter *time.Duration
 	// Hint names the stated catalogue facts a rejected request for a listed
 	// model contradicts, for example "catalogue: heygen/heygen-video-1 lists
 	// no last frame". It is set only on a 400 or 422 reply; empty otherwise.
@@ -85,51 +104,95 @@ func (e *VideoDeleteError) Error() string {
 
 func (e *VideoDeleteError) Unwrap() error { return e.Err }
 
-// parseError parses provider-specific error responses into APIError.
-//
-func parseError(provider string, statusCode int, body []byte, retryAfter time.Duration) *APIError {
+// timeNow is the clock an HTTP-date Retry-After value is read against. A test
+// replaces it.
+var timeNow = time.Now
+
+// apiErrorFromReply builds the *APIError for an HTTP reply with an error
+// status. It is the only place a reply becomes an *APIError, so every call
+// type reports the same fields. The paths and the retry header come from the
+// provider's config; there is no test on the provider's name.
+func apiErrorFromReply(provider string, statusCode int, headers http.Header, body []byte) *APIError {
 	apiErr := &APIError{
 		Provider:   provider,
 		StatusCode: statusCode,
+		Message:    string(body),
+		Body:       string(body),
 		Retryable:  statusCode == 429 || statusCode >= 500,
-		RetryAfter: retryAfter,
+		RetryAfter: retryAfter(headers, timeNow()),
 	}
 
 	cfg, ok := providerSpecs()[provider]
 	if !ok {
-		apiErr.Message = string(body)
 		return apiErr
+	}
+	if cfg.RetryableHeader != "" {
+		switch headers.Get(cfg.RetryableHeader) {
+		case "true":
+			apiErr.Retryable = true
+		case "false":
+			apiErr.Retryable = false
+		}
 	}
 
 	var raw map[string]any
 	if json.Unmarshal(body, &raw) != nil {
-		apiErr.Message = string(body)
 		return apiErr
 	}
-
 	if cfg.ErrorMessagePath != "" {
-		apiErr.Message = extractPath(raw, cfg.ErrorMessagePath)
+		if message := extractPath(raw, cfg.ErrorMessagePath); message != "" {
+			apiErr.Message = message
+		}
 	}
 	if cfg.ErrorTypePath != "" {
 		apiErr.Type = extractPath(raw, cfg.ErrorTypePath)
 	}
-
-	if apiErr.Message == "" {
-		apiErr.Message = string(body)
+	if cfg.ErrorReasonPath != "" {
+		apiErr.Reason = extractPath(raw, cfg.ErrorReasonPath)
 	}
-
 	return apiErr
 }
 
-// extractRetryAfter parses the Retry-After header.
-func extractRetryAfter(headers http.Header) time.Duration {
-	if headers == nil {
-		return 0
+// retryAfter reads the wait a reply named: retry-after-ms in milliseconds,
+// then retry-after in seconds (a fraction is allowed) or as an HTTP date read
+// against now. It returns nil when neither header holds a readable wait or the
+// wait is negative. A wait of zero is a value: the provider said to retry now.
+func retryAfter(headers http.Header, now time.Time) *time.Duration {
+	if wait := decimalWait(headers.Get("Retry-After-Ms"), time.Millisecond); wait != nil {
+		return wait
 	}
-	if v := headers.Get("Retry-After"); v != "" {
-		if secs, err := strconv.Atoi(v); err == nil {
-			return time.Duration(secs) * time.Second
-		}
+	value := strings.TrimSpace(headers.Get("Retry-After"))
+	if wait := decimalWait(value, time.Second); wait != nil {
+		return wait
 	}
-	return 0
+	date, err := http.ParseTime(value)
+	if err != nil {
+		return nil
+	}
+	wait := date.Sub(now)
+	if wait < 0 {
+		return nil
+	}
+	return &wait
+}
+
+// decimalWait reads value as a count of unit: digits with an optional
+// fraction, and nothing else. A sign, an exponent or any other text gives nil,
+// as does a count too large for a time.Duration.
+func decimalWait(value string, unit time.Duration) *time.Duration {
+	value = strings.TrimSpace(value)
+	digits := strings.Replace(value, ".", "", 1)
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return nil
+	}
+	count, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return nil
+	}
+	nanos := math.Round(count * float64(unit))
+	if nanos >= math.MaxInt64 {
+		return nil
+	}
+	wait := time.Duration(nanos)
+	return &wait
 }

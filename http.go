@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
 )
@@ -69,104 +68,92 @@ func sameOrigin(calledURL, targetURL string) bool {
 	return ok && called == target
 }
 
-// doPost sends a POST request and returns the response body.
-// On 4xx/5xx, returns the body and an error so the caller can parse provider-specific errors.
-func doPost(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, error) {
-	data, statusCode, retryAfter, err := doPostRaw(ctx, client, url, body, headers)
-	if err != nil {
-		return nil, err
-	}
-	if statusCode >= 400 {
-		return data, errorReply(statusCode, data, retryAfter)
-	}
-	return data, nil
-}
-
-// errorReply is the interim *APIError every send function returns for a reply
-// with an error status: the status, the body as the message, the retryable
-// rule and the wait the reply's Retry-After header named. A caller that knows
-// the provider re-parses the body with parseError and passes the wait on.
-func errorReply(statusCode int, data []byte, retryAfter time.Duration) *APIError {
-	return &APIError{
-		StatusCode: statusCode,
-		Message:    string(data),
-		Retryable:  statusCode == 429 || statusCode >= 500,
-		RetryAfter: retryAfter,
-	}
-}
-
-// doGetRaw sends a GET request and returns body + status code without
-// wrapping non-2xx as APIError. Catalogue paths (ADR-019) use this so
-// the runtime can read provider error envelopes for scope-vs-unavailable
-// classification before deciding which sentinel to surface.
-func doGetRaw(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, int, error) {
-	// The catalogue reports sentinel errors, not an *APIError, so the
-	// Retry-After wait has no field to land in.
-	data, statusCode, _, err := doBodylessRaw(ctx, client, "GET", url, headers)
-	return data, statusCode, err
-}
-
-// doDelete sends a DELETE request and returns the response body. A 4xx/5xx
-// returns the body and an APIError, like doGet.
-func doDelete(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, error) {
-	data, statusCode, retryAfter, err := doBodylessRaw(ctx, client, "DELETE", url, headers)
-	if err != nil {
-		return nil, err
-	}
-	if statusCode >= 400 {
-		return data, errorReply(statusCode, data, retryAfter)
-	}
-	return data, nil
-}
-
-// doBodylessRaw sends a request without a body (GET, DELETE) and returns the
-// body, the status code and the reply's Retry-After wait. Transport errors are
-// redacted (VULN-001).
-func doBodylessRaw(ctx context.Context, client *http.Client, method, url string, headers map[string]string) ([]byte, int, time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, method, url, nil)
-	if err != nil {
-		return nil, 0, 0, redactURLError(err)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, 0, 0, redactURLError(err)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, resp.StatusCode, 0, err
-	}
-	return data, resp.StatusCode, extractRetryAfter(resp.Header), nil
-}
-
-// doPostRaw sends a POST request and returns the body, the status code and the
-// reply's Retry-After wait, without error handling.
-func doPostRaw(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, int, time.Duration, error) {
+// doPost sends a POST request and returns the response body. A 4xx/5xx reply
+// returns the body and the provider's *APIError.
+func doPost(ctx context.Context, client *http.Client, provider, url string, body []byte, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, 0, redactURLError(err)
+		return nil, redactURLError(err)
 	}
-
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	return sendForBody(client, provider, req)
+}
 
+// sendForBody sends req and returns the reply body. A 4xx/5xx reply returns
+// the body and the *APIError apiErrorFromReply builds from it. Every send
+// function ends here, so no error reply misses a field. Transport errors are
+// redacted (VULN-001).
+func sendForBody(client *http.Client, provider string, req *http.Request) ([]byte, error) {
+	data, statusCode, replyHeaders, err := sendRaw(client, req)
+	if err != nil {
+		return nil, err
+	}
+	if statusCode >= 400 {
+		return data, apiErrorFromReply(provider, statusCode, replyHeaders, data)
+	}
+	return data, nil
+}
+
+// sendRaw sends req and returns the reply body, status and headers without
+// turning an error status into an error.
+func sendRaw(client *http.Client, req *http.Request) ([]byte, int, http.Header, error) {
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, 0, redactURLError(err)
+		return nil, 0, nil, redactURLError(err)
 	}
 	defer resp.Body.Close()
-
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, resp.StatusCode, 0, err
+		return nil, resp.StatusCode, nil, err
 	}
+	return data, resp.StatusCode, resp.Header, nil
+}
 
-	return data, resp.StatusCode, extractRetryAfter(resp.Header), nil
+// doGetRaw sends a GET request and returns the body, status and reply headers
+// without turning an error status into an error. The catalogue paths (ADR-019)
+// use this: they read the reply to choose a sentinel error, then attach the
+// *APIError to it.
+func doGetRaw(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, int, http.Header, error) {
+	req, err := bodylessRequest(ctx, "GET", url, headers)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	return sendRaw(client, req)
+}
+
+// doGet sends a GET request and returns the response body. A 4xx/5xx reply
+// returns the body and the provider's *APIError.
+func doGet(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
+	req, err := bodylessRequest(ctx, "GET", url, headers)
+	if err != nil {
+		return nil, err
+	}
+	return sendForBody(client, provider, req)
+}
+
+// doDelete sends a DELETE request and returns the response body. A 4xx/5xx
+// reply returns the body and the provider's *APIError.
+func doDelete(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
+	req, err := bodylessRequest(ctx, "DELETE", url, headers)
+	if err != nil {
+		return nil, err
+	}
+	return sendForBody(client, provider, req)
+}
+
+// bodylessRequest builds a request without a body (GET, DELETE).
+func bodylessRequest(ctx context.Context, method, url string, headers map[string]string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
+	if err != nil {
+		return nil, redactURLError(err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	return req, nil
 }
 
 // quoteEscaper mirrors mime/multipart's escapeQuotes and additionally strips
@@ -179,11 +166,11 @@ func escapeQuotes(s string) string {
 }
 
 // doMultipartPost sends a multipart POST request for file uploads and returns
-// the body, the status code and the reply's Retry-After wait.
-// If mimeType is empty, Content-Type is derived from the filename
+// the response body. A 4xx/5xx reply returns the body and the provider's
+// *APIError. If mimeType is empty, Content-Type is derived from the filename
 // extension via detectMimeType.
-func doMultipartPost(ctx context.Context, client *http.Client, url string,
-	fieldName, filename, mimeType string, data []byte, fields map[string]string, headers map[string]string) ([]byte, int, time.Duration, error) {
+func doMultipartPost(ctx context.Context, client *http.Client, provider, url string,
+	fieldName, filename, mimeType string, data []byte, fields map[string]string, headers map[string]string) ([]byte, error) {
 
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -191,7 +178,7 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 	// Add extra fields
 	for k, v := range fields {
 		if err := w.WriteField(k, v); err != nil {
-			return nil, 0, 0, err
+			return nil, err
 		}
 	}
 
@@ -203,19 +190,19 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 	h.Set("Content-Type", mimeType)
 	fw, err := w.CreatePart(h)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	if _, err := fw.Write(data); err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 
 	if err := w.Close(); err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "POST", url, &buf)
 	if err != nil {
-		return nil, 0, 0, redactURLError(err)
+		return nil, redactURLError(err)
 	}
 
 	req.Header.Set("Content-Type", w.FormDataContentType())
@@ -223,18 +210,7 @@ func doMultipartPost(ctx context.Context, client *http.Client, url string,
 		req.Header.Set(k, v)
 	}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, 0, 0, redactURLError(err)
-	}
-	defer resp.Body.Close()
-
-	respData, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, resp.StatusCode, 0, err
-	}
-
-	return respData, resp.StatusCode, extractRetryAfter(resp.Header), nil
+	return sendForBody(client, provider, req)
 }
 
 // multipartFile is one file part inside a multipart/form-data request.
@@ -257,9 +233,8 @@ type multipartField struct {
 // doMultipartPostMulti sends a multipart POST with one or more file parts
 // and zero-or-more plain string fields. Mirrors doMultipartPost's wire
 // shape — fields written first in the given order, then files in the given
-// order. On non-2xx the body is returned alongside an *APIError so callers
-// can hand it to parseError.
-func doMultipartPostMulti(ctx context.Context, client *http.Client, url string,
+// order. A 4xx/5xx reply returns the body and the provider's *APIError.
+func doMultipartPostMulti(ctx context.Context, client *http.Client, provider, url string,
 	files []multipartFile, fields []multipartField, headers map[string]string) ([]byte, error) {
 
 	var buf bytes.Buffer
@@ -301,20 +276,7 @@ func doMultipartPostMulti(ctx context.Context, client *http.Client, url string,
 		req.Header.Set(k, v)
 	}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, redactURLError(err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
-	}
-	return data, nil
+	return sendForBody(client, provider, req)
 }
 
 // doSigV4Post sends a POST request signed with AWS SigV4. customHeaders are
@@ -322,7 +284,7 @@ func doMultipartPostMulti(ctx context.Context, client *http.Client, url string,
 // AFTER signing so they ride alongside the request without altering the AWS
 // signature (extra unsigned headers are permitted, and a gateway in front of
 // Bedrock can read them).
-func doSigV4Post(ctx context.Context, client *http.Client, url string, body []byte,
+func doSigV4Post(ctx context.Context, client *http.Client, provider, url string, body []byte,
 	accessKey, secretKey, sessionToken, region, service string, customHeaders map[string]string) ([]byte, error) {
 
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
@@ -338,21 +300,7 @@ func doSigV4Post(ctx context.Context, client *http.Client, url string, body []by
 		}
 	}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, redactURLError(err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode >= 400 {
-		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
-	}
-	return data, nil
+	return sendForBody(client, provider, req)
 }
 
 // doSigV4Get sends a GET request signed with AWS SigV4. The body is empty, so
@@ -360,7 +308,7 @@ func doSigV4Post(ctx context.Context, client *http.Client, url string, body []by
 // video poll (GetAsyncInvoke), whose ARN is percent-encoded into the URL path
 // by the caller — signSigV4 signs the escaped path so the signature matches
 // the bytes on the wire.
-func doSigV4Get(ctx context.Context, client *http.Client, url string,
+func doSigV4Get(ctx context.Context, client *http.Client, provider, url string,
 	accessKey, secretKey, sessionToken, region, service string, customHeaders map[string]string) ([]byte, error) {
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -375,21 +323,7 @@ func doSigV4Get(ctx context.Context, client *http.Client, url string,
 		}
 	}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, redactURLError(err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode >= 400 {
-		return data, errorReply(resp.StatusCode, data, extractRetryAfter(resp.Header))
-	}
-	return data, nil
+	return sendForBody(client, provider, req)
 }
 
 // streamLocators are the ADR-013 locators a stream reads its finish reason,

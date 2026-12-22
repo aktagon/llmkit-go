@@ -53,7 +53,7 @@ func doStreamPost(ctx context.Context, client *http.Client, provider, url string
 
 	if resp.StatusCode >= 400 {
 		data, _ := io.ReadAll(resp.Body)
-		return streamRead{}, parseError(provider, resp.StatusCode, data, extractRetryAfter(resp.Header))
+		return streamRead{}, apiErrorFromReply(provider, resp.StatusCode, resp.Header, data)
 	}
 	return readStream(resp.Body, provider, streamCfg, rows, locs, onText)
 }

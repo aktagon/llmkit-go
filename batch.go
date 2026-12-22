@@ -82,7 +82,7 @@ func submitBatch(ctx context.Context, p Provider, reqs []Request, o *options) (B
 		if err != nil {
 			return BatchHandle{}, postWith(err)
 		}
-		fileID, err := uploadBatchFile(ctx, o.httpClient, base, jsonl, bc, headers)
+		fileID, err := uploadBatchFile(ctx, o.httpClient, p.Name, base, jsonl, bc, headers)
 		if err != nil {
 			return BatchHandle{}, postWith(err)
 		}
@@ -115,7 +115,7 @@ func submitBatch(ctx context.Context, p Provider, reqs []Request, o *options) (B
 	}
 
 	createURL := base + bc.Lifecycle.CreateEndpoint
-	respBody, err := doPost(ctx, o.httpClient, createURL, jsonBody, headers)
+	respBody, err := doPost(ctx, o.httpClient, p.Name, createURL, jsonBody, headers)
 	if err != nil {
 		return BatchHandle{}, postWith(fmt.Errorf("batch create: %w", err))
 	}
@@ -175,7 +175,7 @@ type batchAdapter struct {
 func (a batchAdapter) config() lifecycleConfig { return a.lc }
 
 func (a batchAdapter) poll(ctx context.Context) (pollBody, error) {
-	respBody, err := doGet(ctx, a.o.httpClient, a.pollURLStr, a.headers)
+	respBody, err := doGet(ctx, a.o.httpClient, a.handle.Provider.Name, a.pollURLStr, a.headers)
 	if err != nil {
 		return pollBody{}, fmt.Errorf("batch poll: %w", err)
 	}
@@ -344,16 +344,13 @@ func buildBatchJSONL(ctx context.Context, reqs []chatRequest, o *options, p Prov
 }
 
 // uploadBatchFile uploads JSONL data as a file for batch processing.
-func uploadBatchFile(ctx context.Context, client *http.Client, base string, jsonl []byte, bc *internalproviders.BatchDef, headers map[string]string) (string, error) {
+func uploadBatchFile(ctx context.Context, client *http.Client, provider, base string, jsonl []byte, bc *internalproviders.BatchDef, headers map[string]string) (string, error) {
 	uploadURL := base + "/v1/files"
 	fields := map[string]string{"purpose": bc.FilePurpose}
 
-	respData, statusCode, retryAfter, err := doMultipartPost(ctx, client, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
+	respData, err := doMultipartPost(ctx, client, provider, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
 	if err != nil {
 		return "", fmt.Errorf("batch file upload: %w", err)
-	}
-	if statusCode >= 400 {
-		return "", errorReply(statusCode, respData, retryAfter)
 	}
 
 	var raw map[string]any
@@ -384,7 +381,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 	needsStatus := lc.ResultFileIdPath != "" || lc.ErrorFileIdPath != "" || len(bc.RequestCountPaths) > 0
 	if statusRaw == nil && needsStatus {
 		pollURL := base + lc.CreateEndpoint + "/" + handle.ID
-		statusBody, err := doGet(ctx, o.httpClient, pollURL, headers)
+		statusBody, err := doGet(ctx, o.httpClient, handle.Provider.Name, pollURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch status: %w", err)
 		}
@@ -396,7 +393,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 	var sources [][]byte
 	if lc.ResultEndpoint != "" {
 		resultURL := base + strings.ReplaceAll(lc.ResultEndpoint, "{id}", handle.ID)
-		body, err := doGet(ctx, o.httpClient, resultURL, headers)
+		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, resultURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch results: %w", err)
 		}
@@ -411,7 +408,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 			continue
 		}
 		fileURL := base + strings.ReplaceAll(lc.FileContentEndpoint, "{id}", fileID)
-		body, err := doGet(ctx, o.httpClient, fileURL, headers)
+		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, fileURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch result file: %w", err)
 		}
@@ -668,17 +665,4 @@ func buildAuthHeaders(p Provider, cfg providerSpec) map[string]string {
 	}
 	mergeCallerHeaders(headers, p) // ADR-052: additive; never clobbers auth/required above.
 	return headers
-}
-
-// doGet performs an HTTP GET request. Transport errors are redacted
-// (VULN-001), so a URL that holds a key cannot leak through the error.
-func doGet(ctx context.Context, client *http.Client, url string, headers map[string]string) ([]byte, error) {
-	body, statusCode, retryAfter, err := doBodylessRaw(ctx, client, "GET", url, headers)
-	if err != nil {
-		return nil, err
-	}
-	if statusCode >= 400 {
-		return body, errorReply(statusCode, body, retryAfter)
-	}
-	return body, nil
 }

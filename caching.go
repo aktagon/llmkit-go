@@ -166,16 +166,12 @@ func applyResourceCaching(ctx context.Context, body map[string]any, p Provider, 
 	}
 	mergeCallerHeaders(headers, p) // ADR-052: additive; never clobbers provider auth above.
 
-	respBody, err := doPost(ctx, o.httpClient, createURL, createJSON, headers)
+	respBody, err := doPost(ctx, o.httpClient, p.Name, createURL, createJSON, headers)
 	if err != nil {
-		// Surface the provider's own error envelope (e.g. Gemini's
-		// "Cached content is too small ... min_total_token_count=1024")
-		// rather than the raw body. Caching is optional but must fail
-		// honestly: llmkit never invents the provider's size floor, it
-		// reports whatever the provider rejected with.
-		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			err = parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
-		}
+		// The error is the provider's own (e.g. Gemini's "Cached content is
+		// too small ... min_total_token_count=1024"). Caching is optional but
+		// must fail honestly: llmkit never invents the provider's size floor,
+		// it reports whatever the provider rejected with.
 		wrapped := fmt.Errorf("cache create request: %w", err)
 		postEv := baseEvent
 		postEv.Err = wrapped

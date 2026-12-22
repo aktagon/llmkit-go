@@ -99,9 +99,7 @@ func generateSpeech(ctx context.Context, p Provider, req speechRequest, opts ...
 
 	respBody, err := dispatchSpeechHTTP(ctx, client, p, cfg, sgCfg, req, headers)
 	if err != nil {
-		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			err = withHint(parseError(p.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter), speechHint(model, req))
-		}
+		err = withHint(err, speechHint(model, req))
 		postEv := baseEvent
 		postEv.Err = err
 		postEv.Duration = time.Since(start)
@@ -207,7 +205,7 @@ func dispatchSpeechHTTP(
 	if err != nil {
 		return nil, err
 	}
-	return doPost(ctx, client, url, jsonBody, headers)
+	return doPost(ctx, client, p.Name, url, jsonBody, headers)
 }
 
 // buildSpeechJSON serializes the body of a speech request. The send and

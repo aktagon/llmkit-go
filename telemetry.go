@@ -1,6 +1,7 @@
 package llmkit
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -121,7 +122,15 @@ func HTTPExport(endpoint string, headers map[string]string) func([]byte) {
 		for k, v := range headers {
 			h[k] = v
 		}
-		_, _ = doPost(context.Background(), telemetryHTTPClient, url, payload, h)
+		// The collector is not a provider, so the reply builds no *APIError.
+		req, err := http.NewRequestWithContext(context.Background(), "POST", url, bytes.NewReader(payload))
+		if err != nil {
+			return
+		}
+		for k, v := range h {
+			req.Header.Set(k, v)
+		}
+		_, _, _, _ = sendRaw(telemetryHTTPClient, req)
 	}
 }
 
