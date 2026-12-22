@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by hand. A handle rebuilt from a saved job id uses the default client unless
   you set this field; an HTTP client cannot be saved with the handle.
 
+### Security
+
+- **The video download no longer sends the API key to another host.** A
+  finished video job names the address to download the video from. The SDK
+  sent the provider's auth headers to that address without checking it. It now
+  sends them only when the address has the same scheme, host and port as the
+  status request it just made. It fetches any other address with no headers,
+  so your own `Headers` are not sent there either. Only OpenRouter video uses
+  this download, and its address is on its own host. No API changed.
+
 ## [4.3.0] — 2026-12-21
 
 ### Added

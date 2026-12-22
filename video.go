@@ -640,7 +640,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 			// and fills VideoData.Bytes (clearing URL, per the source-XOR
 			// contract). url- and output-uri-delivery providers leave the URL.
 			if vgCfg.OutputDelivery == internalproviders.VideoDeliveryDownload {
-				resp, err = downloadVideoBytes(ctx, client, p, cfg, resp)
+				resp, err = downloadVideoBytes(ctx, client, p, cfg, pollURL, resp)
 				if err != nil {
 					return VideoResponse{}, err
 				}
@@ -1215,15 +1215,23 @@ func videoResultFromBedrock(vgCfg *internalproviders.VideoGenDef, raw map[string
 
 // downloadVideoBytes fetches the finished video for download-delivery providers
 // (vgCfg.OutputDelivery == DeliveryDownload, e.g. OpenRouter). The poll result placed
-// the temporary fetch URI in VideoData.URL; this GETs each one unchanged, with
-// the provider's auth headers, and moves the payload into
-// VideoData.Bytes, clearing URL so the source-XOR contract holds (VID-004):
-// download delivery returns bytes, never a URL.
-func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cfg providerSpec, resp VideoResponse) (VideoResponse, error) {
-	headers := buildAuthHeaders(p, cfg)
+// the temporary fetch URI in VideoData.URL; this GETs each one unchanged and
+// moves the payload into VideoData.Bytes, clearing URL so the source-XOR
+// contract holds (VID-004): download delivery returns bytes, never a URL.
+//
+// The fetch URI comes from the provider's reply, so it gets the provider's
+// auth headers only when it has the origin of calledURL, the poll URL this
+// call just requested (sameOrigin). Any other URI is fetched with no headers
+// (BUG-128).
+func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cfg providerSpec, calledURL string, resp VideoResponse) (VideoResponse, error) {
+	authHeaders := buildAuthHeaders(p, cfg)
 	for i := range resp.Videos {
 		if resp.Videos[i].URL == "" {
 			continue
+		}
+		var headers map[string]string
+		if sameOrigin(calledURL, resp.Videos[i].URL) {
+			headers = authHeaders
 		}
 		data, err := doGet(ctx, client, resp.Videos[i].URL, headers)
 		if err != nil {
