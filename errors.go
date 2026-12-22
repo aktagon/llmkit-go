@@ -22,8 +22,9 @@ type APIError struct {
 	// Reason is the provider's error reason, for example "API_KEY_INVALID";
 	// empty when the reply named none.
 	Reason string
-	// Message is the provider's message text, or the reply body when no
-	// message can be read from it.
+	// Message is the provider's message text. When no message can be read from
+	// the reply it is "HTTP " and the status, for example "HTTP 502"; it is
+	// never the reply body.
 	Message string
 	// Body is the reply body as received; empty when the error has no HTTP
 	// reply behind it. A body can repeat parts of the request, so Error does
@@ -108,15 +109,20 @@ func (e *VideoDeleteError) Unwrap() error { return e.Err }
 // replaces it.
 var timeNow = time.Now
 
-// apiErrorFromReply builds the *APIError for an HTTP reply with an error
-// status. It is the only place a reply becomes an *APIError, so every call
-// type reports the same fields. The paths and the retry header come from the
-// provider's config; there is no test on the provider's name.
+// apiErrorFromReply builds the *APIError for an HTTP reply whose status is
+// outside 200-299. It is the only place a reply becomes an *APIError, so every
+// call type reports the same fields. The paths and the retry header come from
+// the provider's config; there is no test on the provider's name.
+//
+// Message is the text at the provider's message path. A body that is not a
+// JSON object, an empty body, and a path that is absent or holds an object, an
+// array, null or empty text give "HTTP <status>". The body is never the
+// message, because Error prints the message (ADR-113 ERR-007).
 func apiErrorFromReply(provider string, statusCode int, headers http.Header, body []byte) *APIError {
 	apiErr := &APIError{
 		Provider:   provider,
 		StatusCode: statusCode,
-		Message:    string(body),
+		Message:    fmt.Sprintf("HTTP %d", statusCode),
 		Body:       string(body),
 		Retryable:  statusCode == 429 || statusCode >= 500,
 		RetryAfter: retryAfter(headers, timeNow()),
@@ -139,18 +145,28 @@ func apiErrorFromReply(provider string, statusCode int, headers http.Header, bod
 	if json.Unmarshal(body, &raw) != nil {
 		return apiErr
 	}
-	if cfg.ErrorMessagePath != "" {
-		if message := extractPath(raw, cfg.ErrorMessagePath); message != "" {
-			apiErr.Message = message
-		}
+	if message := replyText(raw, cfg.ErrorMessagePath); message != "" {
+		apiErr.Message = message
 	}
-	if cfg.ErrorTypePath != "" {
-		apiErr.Type = extractPath(raw, cfg.ErrorTypePath)
-	}
-	if cfg.ErrorReasonPath != "" {
-		apiErr.Reason = extractPath(raw, cfg.ErrorReasonPath)
-	}
+	apiErr.Type = replyText(raw, cfg.ErrorTypePath)
+	apiErr.Reason = replyText(raw, cfg.ErrorReasonPath)
 	return apiErr
+}
+
+// replyText returns the text at path of an error reply: a string as it is, a
+// number or a boolean in its printed form. An empty path, an absent value,
+// null, an object and an array give "", as in the TypeScript and Rust SDKs.
+func replyText(raw map[string]any, path string) string {
+	if path == "" {
+		return ""
+	}
+	switch value := walkPath(raw, path).(type) {
+	case string:
+		return value
+	case float64, bool:
+		return fmt.Sprintf("%v", value)
+	}
+	return ""
 }
 
 // retryAfter reads the wait a reply named: retry-after-ms in milliseconds,

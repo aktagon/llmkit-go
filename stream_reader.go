@@ -29,7 +29,7 @@ type streamRead struct {
 }
 
 // doStreamPost sends a POST request and reads its SSE reply with readStream.
-// A 4xx/5xx reply is the provider's error.
+// A reply outside 200-299 is the provider's error.
 func doStreamPost(ctx context.Context, client *http.Client, provider, url string, body []byte, headers map[string]string,
 	streamCfg *internalproviders.StreamDef, rows []internalproviders.TurnRebuildRow, locs streamLocators, onText func(string) bool) (streamRead, error) {
 
@@ -51,7 +51,7 @@ func doStreamPost(ctx context.Context, client *http.Client, provider, url string
 	// (ADR-111 TRB-006).
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		data, _ := io.ReadAll(resp.Body)
 		return streamRead{}, apiErrorFromReply(provider, resp.StatusCode, resp.Header, data)
 	}
