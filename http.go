@@ -31,6 +31,44 @@ func redactURLError(err error) error {
 	return err
 }
 
+// sameOrigin reports whether targetURL has the same origin as calledURL: the
+// same scheme, host and port. Host case is ignored, and a missing port is the
+// scheme's default (80 for http, 443 for https). It is false when either URL
+// is not an absolute http or https URL.
+//
+// It is the one rule for a URL that a provider's reply names: the SDK sends
+// the provider's auth headers to such a URL only when it has the origin of
+// the URL the SDK just called. Any other URL is fetched with no auth header,
+// so a reply cannot direct the API key to another host (BUG-128).
+func sameOrigin(calledURL, targetURL string) bool {
+	origin := func(raw string) (string, bool) {
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			return "", false
+		}
+		port := u.Port()
+		switch u.Scheme {
+		case "http":
+			if port == "" {
+				port = "80"
+			}
+		case "https":
+			if port == "" {
+				port = "443"
+			}
+		default:
+			return "", false
+		}
+		return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port, true
+	}
+	called, ok := origin(calledURL)
+	if !ok {
+		return false
+	}
+	target, ok := origin(targetURL)
+	return ok && called == target
+}
+
 // doPost sends a POST request and returns the response body.
 // On 4xx/5xx, returns the body and an error so the caller can parse provider-specific errors.
 func doPost(ctx context.Context, client *http.Client, url string, body []byte, headers map[string]string) ([]byte, error) {
