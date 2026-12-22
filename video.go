@@ -325,9 +325,9 @@ func dispatchVideoSubmit(
 		region := os.Getenv(cfg.RegionEnvVar)
 		secretKey := os.Getenv(cfg.SecretKeyEnvVar)
 		sessionToken := os.Getenv(cfg.SessionTokenEnvVar)
-		respBody, err = doSigV4Post(ctx, client, submitURL, jsonBody, p.APIKey, secretKey, sessionToken, region, cfg.ServiceName, p.Headers)
+		respBody, err = doSigV4Post(ctx, client, p.Name, submitURL, jsonBody, p.APIKey, secretKey, sessionToken, region, cfg.ServiceName, p.Headers)
 	} else {
-		respBody, err = doPost(ctx, client, submitURL, jsonBody, headers)
+		respBody, err = doPost(ctx, client, p.Name, submitURL, jsonBody, headers)
 	}
 	if err != nil {
 		return "", err
@@ -611,11 +611,11 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 		var err error
 		switch {
 		case sigV4:
-			respBody, err = doSigV4Get(ctx, client, pollURL, p.APIKey, secretKey, sessionToken, region, cfg.ServiceName, p.Headers)
+			respBody, err = doSigV4Get(ctx, client, p.Name, pollURL, p.APIKey, secretKey, sessionToken, region, cfg.ServiceName, p.Headers)
 		case vertexPoll:
-			respBody, err = doPost(ctx, client, pollURL, vertexPollBody, headers)
+			respBody, err = doPost(ctx, client, p.Name, pollURL, vertexPollBody, headers)
 		default:
-			respBody, err = doGet(ctx, client, pollURL, headers)
+			respBody, err = doGet(ctx, client, p.Name, pollURL, headers)
 		}
 		if err != nil {
 			return VideoResponse{}, fmt.Errorf("video poll: %w", err)
@@ -630,7 +630,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 			// terminal poll carried a file reference, not a video URL — resolve
 			// it with one more GET before delivery.
 			if vgCfg.FileEndpoint != "" {
-				resp, err = resolveVideoFile(ctx, client, base, vgCfg, respBody, headers)
+				resp, err = resolveVideoFile(ctx, client, p.Name, base, vgCfg, respBody, headers)
 				if err != nil {
 					return VideoResponse{}, err
 				}
@@ -653,7 +653,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 			// delete still returns the video (owner, 2026-10-29).
 			if vgCfg.DeleteEndpoint != "" && !h.KeepStored {
 				deleteURL := videoPollURL(vgCfg.DeleteEndpoint, base, h.ID)
-				if _, err := doDelete(ctx, client, deleteURL, headers); err != nil {
+				if _, err := doDelete(ctx, client, p.Name, deleteURL, headers); err != nil {
 					return resp, &VideoDeleteError{ID: h.ID, Video: resp, Err: err}
 				}
 			}
@@ -1097,7 +1097,7 @@ func videoResultFromQwen(vgCfg *internalproviders.VideoGenDef, raw map[string]an
 // terminal poll body, GETs the file endpoint (joined to the resolved video
 // base), and extracts the finished reference. The file-id and result
 // locations are wire-shape-keyed (the transform); the endpoint is config.
-func resolveVideoFile(ctx context.Context, client *http.Client, base string, vgCfg *internalproviders.VideoGenDef, pollBody []byte, headers map[string]string) (VideoResponse, error) {
+func resolveVideoFile(ctx context.Context, client *http.Client, provider, base string, vgCfg *internalproviders.VideoGenDef, pollBody []byte, headers map[string]string) (VideoResponse, error) {
 	var poll map[string]any
 	if err := json.Unmarshal(pollBody, &poll); err != nil {
 		return VideoResponse{}, fmt.Errorf("unmarshal video poll for file hop: %w", err)
@@ -1107,7 +1107,7 @@ func resolveVideoFile(ctx context.Context, client *http.Client, base string, vgC
 		return VideoResponse{}, fmt.Errorf("video file hop: terminal poll carried no file_id")
 	}
 	fileURL := base + strings.Replace(vgCfg.FileEndpoint, "{file_id}", fileID, 1)
-	fileBody, err := doGet(ctx, client, fileURL, headers)
+	fileBody, err := doGet(ctx, client, provider, fileURL, headers)
 	if err != nil {
 		return VideoResponse{}, fmt.Errorf("video file retrieve: %w", err)
 	}
@@ -1233,7 +1233,7 @@ func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cf
 		if sameOrigin(calledURL, resp.Videos[i].URL) {
 			headers = authHeaders
 		}
-		data, err := doGet(ctx, client, resp.Videos[i].URL, headers)
+		data, err := doGet(ctx, client, p.Name, resp.Videos[i].URL, headers)
 		if err != nil {
 			return VideoResponse{}, fmt.Errorf("video download: %w", err)
 		}

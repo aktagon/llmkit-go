@@ -37,6 +37,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Provider.HTTPClient`.** The field holds the client for a `Provider` built
   by hand. A handle rebuilt from a saved job id uses the default client unless
   you set this field; an HTTP client cannot be saved with the handle.
+- **`APIError.Body` and `APIError.Reason`.** `Body` is the provider's reply
+  body as received. `Error()` does not print it, because a reply body can
+  repeat parts of the request. `Reason` is the provider's error reason, for
+  example Google's `API_KEY_INVALID`; `Type` still holds the error type.
+- **`APIError.RetryAfter` reads more forms.** The wait comes from
+  `retry-after-ms` first, then from `retry-after` in seconds, which may have a
+  fraction, or as an HTTP date. Before, only whole seconds were read.
+
+### Changed
+
+- **BREAKING — `APIError.RetryAfter` is `*time.Duration`.** It is `nil` when
+  the reply named no wait. A wait of zero now means the provider said to retry
+  now; before, zero also meant "no wait named".
+
+  Before:
+
+  ```go
+  var apiErr *llmkit.APIError
+  if errors.As(err, &apiErr) && apiErr.Retryable {
+      wait := 2 * time.Second
+      if apiErr.RetryAfter > 0 {
+          wait = apiErr.RetryAfter
+      }
+      time.Sleep(wait)
+  }
+  ```
+
+  After:
+
+  ```go
+  var apiErr *llmkit.APIError
+  if errors.As(err, &apiErr) && apiErr.Retryable {
+      wait := 2 * time.Second
+      if apiErr.RetryAfter != nil {
+          wait = *apiErr.RetryAfter
+      }
+      time.Sleep(wait)
+  }
+  ```
+
+- **BREAKING — `APIError.Retryable` follows the provider's own answer.** When
+  an Anthropic reply carries `x-should-retry: true` or `x-should-retry: false`,
+  `Retryable` is that value. A 429 that will keep failing, such as a spend
+  limit, is then reported as not retryable. Without the header, and for every
+  other provider, `Retryable` is still true for status 429 and for 500 and
+  above. No source change is needed.
+- **BREAKING — every call type reports the same `APIError`.** An error reply
+  on a video, batch or transcription call now carries `Provider`, the
+  provider's message text in `Message` and its error type in `Type`. Before,
+  `Provider` was empty and `Message` was the whole reply body; read `Body` for
+  that. The text of `Error()` changes with it, for example from
+  `: {"error":{"message":"Unsupported request"}} (400)` to
+  `openrouter: Unsupported request (400)`.
+- **A failed model list or model lookup carries the `APIError`.**
+  `errors.Is(err, llmkit.ErrModelsUnavailable)` and
+  `errors.Is(err, llmkit.ErrModelsScope)` still match, and
+  `errors.As(err, &apiErr)` now reads the provider's message, body and retry
+  fields. The error text ends with the provider's message in place of
+  `(status 429)`.
 
 ### Security
 

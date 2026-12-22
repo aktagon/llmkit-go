@@ -309,18 +309,11 @@ func (a *legacyAgent) roundTrip(ctx context.Context, cfg providerSpec, model str
 		region := os.Getenv(cfg.RegionEnvVar)
 		secretKey := os.Getenv(cfg.SecretKeyEnvVar)
 		sessionToken := os.Getenv(cfg.SessionTokenEnvVar)
-		respBody, err = doSigV4Post(ctx, a.opts.httpClient, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
+		respBody, err = doSigV4Post(ctx, a.opts.httpClient, a.provider.Name, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
 	} else {
-		respBody, err = doPost(ctx, a.opts.httpClient, url, jsonBody, headers)
+		respBody, err = doPost(ctx, a.opts.httpClient, a.provider.Name, url, jsonBody, headers)
 	}
 	if err != nil {
-		// Re-parse the body only when the underlying error is an
-		// *APIError. Transport errors leave respBody non-nil but
-		// `err` is e.g. *url.Error — propagate as-is rather than
-		// panicking on the type assertion.
-		if apiErr, ok := err.(*APIError); ok && respBody != nil {
-			return Response{}, parseError(a.provider.Name, apiErr.StatusCode, respBody, apiErr.RetryAfter)
-		}
 		return Response{}, err
 	}
 	return decodeResponseRaw(a.provider.Name, cfg.ChatWireShape, respBody, a.opts.raw)

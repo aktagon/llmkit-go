@@ -222,8 +222,8 @@ func (b *ScopedModels) runGet(ctx context.Context, id string) (ModelInfo, error)
 	if err := firePre(ctx, mws, baseEvent); err != nil {
 		return ModelInfo{}, err
 	}
-	body, status, herr := doGetRaw(ctx, httpClient, buildCatalogueURL(provider, pcfg, cfg.Endpoint+"/"+id), buildCatalogueHeaders(provider, pcfg))
-	mapped := mapCatalogueHTTPErr(status, body, herr)
+	body, status, replyHeaders, herr := doGetRaw(ctx, httpClient, buildCatalogueURL(provider, pcfg, cfg.Endpoint+"/"+id), buildCatalogueHeaders(provider, pcfg))
+	mapped := mapCatalogueHTTPErr(b.target.Name, status, replyHeaders, body, herr)
 	post := baseEvent
 	post.Err = mapped
 	post.Duration = time.Since(start)
@@ -248,8 +248,8 @@ func paginate(ctx context.Context, httpClient *http.Client, p Provider, pcfg pro
 	headers := buildCatalogueHeaders(p, pcfg)
 	for {
 		reqURL := listPageURL(p, pcfg, cfg, cursor)
-		body, status, herr := doGetRaw(ctx, httpClient, reqURL, headers)
-		if mapped := mapCatalogueHTTPErr(status, body, herr); mapped != nil {
+		body, status, replyHeaders, herr := doGetRaw(ctx, httpClient, reqURL, headers)
+		if mapped := mapCatalogueHTTPErr(pcfg.Name, status, replyHeaders, body, herr); mapped != nil {
 			return nil, mapped
 		}
 		page, perr := dispatchParser(cfg.ParserKind, body)
@@ -383,18 +383,21 @@ func buildCatalogueHeaders(p Provider, pcfg providerSpec) map[string]string {
 // catalogue sentinel taxonomy. Network failures (herr != nil) and any
 // non-2xx are ErrModelsUnavailable by default; 403s whose body matches
 // scope|permission are upgraded to ErrModelsScope so users see the
-// documented "rotate the key with the right scope" message.
-func mapCatalogueHTTPErr(status int, body []byte, herr error) error {
+// documented "rotate the key with the right scope" message. A non-2xx error
+// also wraps the reply's *APIError, so errors.As reads the provider's message,
+// body and retry fields while errors.Is still matches the sentinel.
+func mapCatalogueHTTPErr(provider string, status int, replyHeaders http.Header, body []byte, herr error) error {
 	if herr != nil {
 		return fmt.Errorf("%w: %v", ErrModelsUnavailable, herr)
 	}
 	if status >= 200 && status < 300 {
 		return nil
 	}
+	apiErr := apiErrorFromReply(provider, status, replyHeaders, body)
 	if status == 403 && scopeBodyRegex.Match(body) {
-		return fmt.Errorf("%w (status %d)", ErrModelsScope, status)
+		return fmt.Errorf("%w: %w", ErrModelsScope, apiErr)
 	}
-	return fmt.Errorf("%w (status %d)", ErrModelsUnavailable, status)
+	return fmt.Errorf("%w: %w", ErrModelsUnavailable, apiErr)
 }
 
 // enrich materialises ParsedModelRecord values into typed ModelInfo,
