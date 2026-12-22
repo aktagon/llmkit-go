@@ -242,11 +242,14 @@ func (b *ScopedModels) runGet(ctx context.Context, id string) (ModelInfo, error)
 // paginate walks every page for the provider per its declared pagination
 // style. The parser returns NextCursor uniformly — empty means stop —
 // so the loop body stays shape-agnostic. cursor seeds the first call
-// (always "") and is then read off each parsed page.
+// (always "") and is then read off each parsed page. A page that names a
+// cursor this listing already sent ends the listing with ErrModelsUnavailable.
 func paginate(ctx context.Context, httpClient *http.Client, p Provider, pcfg providerSpec, cfg catalogueConfig, cursor string) ([]internalproviders.ParsedModelRecord, error) {
 	var all []internalproviders.ParsedModelRecord
 	headers := buildCatalogueHeaders(p, pcfg)
+	sent := map[string]bool{}
 	for {
+		sent[cursor] = true
 		reqURL := listPageURL(p, pcfg, cfg, cursor)
 		body, status, replyHeaders, herr := doGetRaw(ctx, httpClient, reqURL, headers)
 		if mapped := mapCatalogueHTTPErr(pcfg.Name, status, replyHeaders, body, herr); mapped != nil {
@@ -259,6 +262,10 @@ func paginate(ctx context.Context, httpClient *http.Client, p Provider, pcfg pro
 		all = append(all, page.Records...)
 		if page.NextCursor == "" {
 			return all, nil
+		}
+		// A marker already sent would fetch a page already read, without end.
+		if sent[page.NextCursor] {
+			return nil, fmt.Errorf("%w: the provider repeated the page marker %q", ErrModelsUnavailable, page.NextCursor)
 		}
 		cursor = page.NextCursor
 	}

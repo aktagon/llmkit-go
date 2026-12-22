@@ -36,7 +36,7 @@ var (
 	transcriptionPollTimeout  = 10 * time.Minute
 )
 
-// TranscriptionOption configures Submit / Wait.
+// TranscriptionOption configures Submit and Transcribe.
 type TranscriptionOption func(*transcriptionOptions)
 
 type transcriptionOptions struct {
@@ -181,7 +181,7 @@ func dispatchTranscriptionSubmit(
 // read from config (STT-005); only result extraction is wire-shape-keyed. The
 // handle carries the transcript id and provider config, so Wait works across
 // process boundaries.
-func (h TranscriptionHandle) Wait(ctx context.Context, opts ...TranscriptionOption) (TranscriptionResponse, error) {
+func (h TranscriptionHandle) Wait(ctx context.Context) (TranscriptionResponse, error) {
 	a, err := newTranscriptionAdapter(h)
 	if err != nil {
 		return TranscriptionResponse{}, err
@@ -195,7 +195,7 @@ func (h TranscriptionHandle) Wait(ctx context.Context, opts ...TranscriptionOpti
 // TranscriptionResponse; a failed job populates JobStatus.Cause (the provider
 // error surfaces in Cause.Message, preserving the Wait error surface). Safe on a
 // reconstituted handle (ADR-014 cross-process resume; POLL-005).
-func (h TranscriptionHandle) Poll(ctx context.Context, opts ...TranscriptionOption) (JobStatus[TranscriptionResponse], error) {
+func (h TranscriptionHandle) Poll(ctx context.Context) (JobStatus[TranscriptionResponse], error) {
 	a, err := newTranscriptionAdapter(h)
 	if err != nil {
 		return JobStatus[TranscriptionResponse]{}, err

@@ -205,7 +205,8 @@ func toSavedToolCall(tc ToolCall) savedToolCall {
 
 // wireToolRes is the serialized form of ToolResult. is_error is written only
 // when true, and a document without the key loads as false, so a history
-// saved before the flag existed still loads (ADR-088 STEP-021).
+// saved before the flag existed still loads (ADR-088 STEP-021). A key that is
+// present holds a value of its type: null and every other type are refused.
 type wireToolRes struct {
 	ToolUseID string `json:"tool_use_id"`
 	Content   string `json:"content"`
@@ -275,7 +276,9 @@ func (w *wirePart) UnmarshalJSON(data []byte) error {
 			w.ToolCall = &call
 		case "tool_result":
 			var tr wireToolRes
-			err = json.Unmarshal(raw, &tr)
+			if err = rejectNullFields(raw, "tool_use_id", "content", "is_error"); err == nil {
+				err = json.Unmarshal(raw, &tr)
+			}
 			result := ToolResult(tr)
 			w.ToolResult = &result
 		default:
@@ -283,6 +286,22 @@ func (w *wirePart) UnmarshalJSON(data []byte) error {
 		}
 		if err != nil {
 			return fmt.Errorf("%w: part %q: %v", ErrMalformedWire, key, err)
+		}
+	}
+	return nil
+}
+
+// rejectNullFields refuses a JSON null in the named keys of an object.
+// encoding/json reads null into a string or a bool as the zero value, so the
+// typed unmarshal alone would load {"is_error": null} as false.
+func rejectNullFields(raw json.RawMessage, keys ...string) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if value, ok := obj[key]; ok && string(value) == "null" {
+			return fmt.Errorf("%s is null", key)
 		}
 	}
 	return nil

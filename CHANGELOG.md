@@ -122,6 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `errors.As(err, &apiErr)` now reads the provider's message, body and retry
   fields. The error text ends with the provider's message in place of
   `(status 429)`.
+- **A saved history with a `null` in a tool result is refused.** `LoadHistory`
+  and `Agent.Load` return `ErrMalformedWire` when `is_error`, `content` or
+  `tool_use_id` of a tool result is `null`. Before, `null` was read as `false`
+  or as an empty string. A value of another wrong type was refused before and
+  still is. A history without the `is_error` key still loads.
 
 ### Removed
 
@@ -149,6 +154,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `batchHandle.Wait(ctx, llmkit.WithHTTPClient(c))` and
   `transcriptionHandle.Wait(ctx, llmkit.WithTranscriptionHTTPClient(c))`
   change the same way.
+
+- **BREAKING — `Wait` and `Poll` on a transcription or video handle take no
+  options.** `TranscriptionHandle.Wait`, `TranscriptionHandle.Poll` and
+  `VideoHandle.Wait` took `...TranscriptionOption` or `...VideoOption` and did
+  nothing with them: the middleware those options carry fires on `Submit` and
+  `Transcribe` only. Remove the argument. `BatchHandle.Wait` and `Poll` still
+  take their poll options.
+
+  Before:
+
+  ```go
+  resp, err := h.Wait(ctx, llmkit.WithVideoMiddleware(logCalls))
+  status, err := th.Poll(ctx, llmkit.WithTranscriptionMiddleware(logCalls))
+  ```
+
+  After:
+
+  ```go
+  resp, err := h.Wait(ctx)
+  status, err := th.Poll(ctx)
+  ```
+
+### Fixed
+
+- **A model listing stops when the provider repeats a page marker.** When a
+  reply names a page marker that this listing already sent,
+  `Models.Provider(p).List` returns `ErrModelsUnavailable`
+  with the marker in the message, and no models. Before, the listing asked
+  for the same pages without end.
 
 ## [4.4.1] — 2026-12-22
 

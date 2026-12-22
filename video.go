@@ -92,7 +92,7 @@ var (
 	videoPollTimeout  = 10 * time.Minute
 )
 
-// VideoOption configures Submit / Wait.
+// VideoOption configures Submit.
 type VideoOption func(*videoOptions)
 
 type videoOptions struct {
@@ -522,8 +522,7 @@ func buildVideoSubmit(vgCfg *internalproviders.VideoGenDef, req videoRequest, pa
 // error. Poll cadence uses videoPollInterval until videoPollTimeout elapses
 // (ADR-034 D2; per-call overrides deferred). The handle carries the request id
 // and provider config, so Wait works across process boundaries.
-func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoResponse, error) {
-	o := resolveVideoOptions(opts)
+func (h VideoHandle) Wait(ctx context.Context) (VideoResponse, error) {
 	p := h.Provider
 
 	cfg, ok := providerSpecs()[p.Name]
@@ -639,7 +638,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 					return VideoResponse{}, err
 				}
 			}
-			if o.raw || h.Raw {
+			if h.Raw {
 				resp.Raw = append(json.RawMessage(nil), respBody...)
 			}
 			// A provider that stores the job (Gemini Omni) gets a DELETE once
