@@ -7,36 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [4.4.1] — 2026-12-22
-
-### Fixed
-
-- **Release binaries and the Homebrew formula are available again.** Version
-  4.4.0 was published as a Go module only: its release build failed, so it
-  has no release binaries and Homebrew still installs 4.3.0. The code of
-  4.4.1 is the same as 4.4.0. A project that uses the module needs no change.
-
-## [4.4.0] — 2026-12-22
-
 ### Added
 
-- **Your own HTTP client.** `Client.HTTPClient(c)` takes a `*http.Client` and
-  sends every provider request of the client through it: text, stream, agent,
-  batch, cache create, image, music, speech, transcription, video, upload and
-  the model list. A batch, video or transcription handle the client returns
-  polls through it as well. Use it for a proxy, a custom certificate
-  authority, mutual TLS or request tracing:
-  `llmkit.Google(key).HTTPClient(&http.Client{Transport: proxyTransport})`.
-  - `Client.Timeout` still applies, and the SDK does not modify your client.
-    A `Timeout` set on your own client applies too; the shorter one wins.
-  - Your client applies its own redirect policy, including which headers it
-    sends to the new host.
-  - `HTTPClient(nil)` restores the default client.
-  - It is the only way to set the client. The per-call options are removed;
-    see Removed below.
-- **`Provider.HTTPClient`.** The field holds the client for a `Provider` built
-  by hand. A handle rebuilt from a saved job id uses the default client unless
-  you set this field; an HTTP client cannot be saved with the handle.
 - **`APIError.Body` and `APIError.Reason`.** `Body` is the provider's reply
   body as received. `Error()` does not print it, because a reply body can
   repeat parts of the request. `Reason` is the provider's error reason, for
@@ -157,6 +129,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `batchHandle.Wait(ctx, llmkit.WithHTTPClient(c))` and
   `transcriptionHandle.Wait(ctx, llmkit.WithTranscriptionHTTPClient(c))`
   change the same way.
+
+## [4.4.1] — 2026-12-22
+
+### Fixed
+
+- **Release binaries and the Homebrew formula are available again.** Version
+  4.4.0 was published as a Go module only: its release build failed, so it
+  has no release binaries and Homebrew still installs 4.3.0. The code of
+  4.4.1 is the same as 4.4.0. A project that uses the module needs no change.
+
+## [4.4.0] — 2026-12-22
+
+### Added
+
+- **Your own HTTP client.** `Client.HTTPClient(c)` takes a `*http.Client` and
+  sends every provider request of the client through it: text, stream, agent,
+  batch, cache create, image, music, speech, transcription, video, upload and
+  the model list. A batch, video or transcription handle the client returns
+  polls through it as well. Use it for a proxy, a custom certificate
+  authority, mutual TLS or request tracing:
+  `llmkit.Google(key).HTTPClient(&http.Client{Transport: proxyTransport})`.
+  - `Client.Timeout` still applies, and the SDK does not modify your client.
+    A `Timeout` set on your own client applies too; the shorter one wins.
+  - Your client applies its own redirect policy, including which headers it
+    sends to the new host.
+  - `HTTPClient(nil)` restores the default client.
+  - A per-call option (`WithHTTPClient`, `WithVideoHTTPClient`,
+    `WithTranscriptionHTTPClient`) wins over the client-level setting.
+- **`Provider.HTTPClient`.** The field holds the client for a `Provider` built
+  by hand. A handle rebuilt from a saved job id uses the default client unless
+  you set this field; an HTTP client cannot be saved with the handle.
 
 ### Security
 
