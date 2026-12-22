@@ -94,7 +94,7 @@ func generateSpeech(ctx context.Context, p Provider, req speechRequest, opts ...
 		return SpeechResponse{}, err
 	}
 
-	client := requestClient(p, nil)
+	client := requestClient(p)
 	headers := imageAuthHeaders(p, cfg)
 
 	respBody, err := dispatchSpeechHTTP(ctx, client, p, cfg, sgCfg, req, headers)

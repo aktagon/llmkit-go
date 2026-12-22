@@ -21,7 +21,7 @@ import (
 // Public surface: (*Text).Batch (ADR-064) / BatchHandle.Wait / BatchHandle.Poll
 // in batch_builder.go.
 func submitBatch(ctx context.Context, p Provider, reqs []Request, o *options) (BatchHandle, error) {
-	o.httpClient = requestClient(p, o.httpClient)
+	o.httpClient = requestClient(p)
 
 	if err := validateProvider(p); err != nil {
 		return BatchHandle{}, err
@@ -204,7 +204,7 @@ func (a batchAdapter) result(ctx context.Context, raw pollBody) ([]Response, err
 // at the deadline backstop rather than mislabelling a Failed terminal.
 func newBatchAdapter(handle BatchHandle, o *options) (batchAdapter, error) {
 	p := handle.Provider
-	o.httpClient = requestClient(p, o.httpClient)
+	o.httpClient = requestClient(p)
 	cfg, ok := providerSpecs()[p.Name]
 	if !ok {
 		return batchAdapter{}, &ValidationError{Field: "provider", Message: "unknown: " + p.Name}
