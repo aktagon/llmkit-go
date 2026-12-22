@@ -15,7 +15,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/aktagon/llmkit-go/v4"
+	"github.com/aktagon/llmkit-go/v5"
 )
 
 const systemPrompt = `You are a meticulous technical editor reviewing documentation for a software library.

@@ -27,6 +27,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING — the module path is now `github.com/aktagon/llmkit-go/v5`.**
+  Change every import and run `go get`, then `go mod tidy`. No other source
+  change is needed for the path.
+
+  ```go
+  // Before
+  import "github.com/aktagon/llmkit-go/v4"
+  // After
+  import "github.com/aktagon/llmkit-go/v5"
+  ```
+
+  ```sh
+  go get github.com/aktagon/llmkit-go/v5
+  ```
 - **BREAKING — a failed tool is marked as failed in the request.** When a
   tool returns an error, or the model calls a tool that is not registered, the
   next request tells the provider that the tool failed, where the provider has

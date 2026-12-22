@@ -19,7 +19,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/aktagon/llmkit-go/v4"
+	"github.com/aktagon/llmkit-go/v5"
 )
 
 const lyriaModel = "lyria-002"

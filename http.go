@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
 )
 
 // redactURLError strips the URL from a *url.Error, keeping only the

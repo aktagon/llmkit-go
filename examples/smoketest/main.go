@@ -27,8 +27,8 @@ import (
 	"os"
 	"time"
 
-	llmkit "github.com/aktagon/llmkit-go/v4"
-	"github.com/aktagon/llmkit-go/v4/providers"
+	llmkit "github.com/aktagon/llmkit-go/v5"
+	"github.com/aktagon/llmkit-go/v5/providers"
 )
 
 const timeout = 30 * time.Second

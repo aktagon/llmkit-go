@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
-	"github.com/aktagon/llmkit-go/v4/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
+	"github.com/aktagon/llmkit-go/v5/providers"
 )
 
 // =============================================================================

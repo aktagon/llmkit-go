@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
 )
 
 // Prompt executes the chained ChatCompletion request against the

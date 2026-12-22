@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strconv"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
-	"github.com/aktagon/llmkit-go/v4/internal/sse"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
+	"github.com/aktagon/llmkit-go/v5/internal/sse"
 )
 
 // errStreamStopped ends a stream whose caller stopped reading it.
