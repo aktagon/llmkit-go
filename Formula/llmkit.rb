@@ -2,9 +2,9 @@ class Llmkit < Formula
   desc "Command-line toolkit for working with Large Language Models"
   homepage "https://github.com/aktagon/llmkit-go"
   # The url, version, and sha256 change with each release.
-  url "https://github.com/aktagon/llmkit-go/archive/refs/tags/go-v4.3.0.tar.gz"
-  version "go-v4.3.0"
-  sha256 "5de9f9fccaf09ead6eee78965abc8e2b94b09308ab7dd3d310d95131a4a5d2ef"
+  url "https://github.com/aktagon/llmkit-go/archive/refs/tags/go-v4.4.1.tar.gz"
+  version "go-v4.4.1"
+  sha256 "617c29290c183a109dff68b2a902cf8f87898b27b13976ffbfaccb325bba198c"
   license "MIT"
 
   depends_on "go" => :build
