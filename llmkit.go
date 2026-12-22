@@ -57,7 +57,7 @@ func (c *Client) Supports(cap Capability) bool {
 // public surface is (*Text).Stream in stream.go (plan-018 D1.3b).
 // protocol is the Text.Protocol token (ADR-055); "" keeps the default.
 func promptStream(ctx context.Context, p Provider, req Request, protocol string, callback streamCallback, o *options) (Response, error) {
-	o.httpClient = requestClient(p, o.httpClient)
+	o.httpClient = requestClient(p)
 
 	if err := validateProvider(p); err != nil {
 		return Response{}, err
@@ -240,7 +240,7 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 		return File{}, &ValidationError{Field: "provider", Message: "file upload not supported: " + p.Name}
 	}
 
-	o.httpClient = requestClient(p, o.httpClient)
+	o.httpClient = requestClient(p)
 
 	model, err := resolveModel(p, cfg)
 	if err != nil {

@@ -34,7 +34,7 @@ type legacyAgent struct {
 
 // newLegacyAgent creates a new agent for multi-turn conversations.
 func newLegacyAgent(p Provider, req Request, tools []Tool, o *options) *legacyAgent {
-	o.httpClient = requestClient(p, o.httpClient)
+	o.httpClient = requestClient(p)
 	return &legacyAgent{
 		provider: p,
 		opts:     o,

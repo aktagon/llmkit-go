@@ -41,13 +41,7 @@ type musicOption func(*musicOptions)
 
 type musicOptions struct {
 	middleware []MiddlewareFn
-	httpClient *http.Client
 	raw        bool
-}
-
-// withMusicHTTPClient overrides the http.Client used for the GenerateMusic call.
-func withMusicHTTPClient(c *http.Client) musicOption {
-	return func(o *musicOptions) { o.httpClient = c }
 }
 
 // withMusicMiddleware registers pre/post hooks that fire around the music
@@ -96,7 +90,7 @@ func generateMusic(ctx context.Context, p Provider, req musicRequest, opts ...mu
 		return MusicResponse{}, err
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	headers := imageAuthHeaders(p, cfg)
 
 	respBody, err := dispatchMusicHTTP(ctx, client, p, cfg, mgCfg, req.Model, parts, headers)

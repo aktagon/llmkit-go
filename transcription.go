@@ -40,14 +40,7 @@ var (
 type TranscriptionOption func(*transcriptionOptions)
 
 type transcriptionOptions struct {
-	httpClient *http.Client
 	middleware []MiddlewareFn
-}
-
-// WithTranscriptionHTTPClient overrides the http.Client used for the
-// transcription calls.
-func WithTranscriptionHTTPClient(c *http.Client) TranscriptionOption {
-	return func(o *transcriptionOptions) { o.httpClient = c }
 }
 
 // WithTranscriptionMiddleware registers pre/post hooks that fire around the
@@ -106,7 +99,7 @@ func submitTranscription(ctx context.Context, p Provider, req transcriptionReque
 		return TranscriptionHandle{}, &ValidationError{Field: "parts", Message: p.Name + " does not accept audio bytes; pass a public audio URL"}
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	base := transcriptionBaseURL(p, cfg)
 	headers := buildAuthHeaders(p, cfg)
 
@@ -189,8 +182,7 @@ func dispatchTranscriptionSubmit(
 // handle carries the transcript id and provider config, so Wait works across
 // process boundaries.
 func (h TranscriptionHandle) Wait(ctx context.Context, opts ...TranscriptionOption) (TranscriptionResponse, error) {
-	o := resolveTranscriptionOptions(opts)
-	a, err := newTranscriptionAdapter(h, o)
+	a, err := newTranscriptionAdapter(h)
 	if err != nil {
 		return TranscriptionResponse{}, err
 	}
@@ -204,8 +196,7 @@ func (h TranscriptionHandle) Wait(ctx context.Context, opts ...TranscriptionOpti
 // error surfaces in Cause.Message, preserving the Wait error surface). Safe on a
 // reconstituted handle (ADR-014 cross-process resume; POLL-005).
 func (h TranscriptionHandle) Poll(ctx context.Context, opts ...TranscriptionOption) (JobStatus[TranscriptionResponse], error) {
-	o := resolveTranscriptionOptions(opts)
-	a, err := newTranscriptionAdapter(h, o)
+	a, err := newTranscriptionAdapter(h)
 	if err != nil {
 		return JobStatus[TranscriptionResponse]{}, err
 	}
@@ -252,7 +243,7 @@ func (a transcriptionAdapter) result(ctx context.Context, raw pollBody) (Transcr
 // provider error message rides on cfg.ErrorMessagePath so Wait still surfaces
 // it (S02). Cadence/timeout come from the existing package vars so tests keep
 // their fast override.
-func newTranscriptionAdapter(h TranscriptionHandle, o *transcriptionOptions) (transcriptionAdapter, error) {
+func newTranscriptionAdapter(h TranscriptionHandle) (transcriptionAdapter, error) {
 	p := h.Provider
 	cfg, ok := providerSpecs()[p.Name]
 	if !ok {
@@ -263,7 +254,7 @@ func newTranscriptionAdapter(h TranscriptionHandle, o *transcriptionOptions) (tr
 		return transcriptionAdapter{}, &ValidationError{Field: "provider", Message: p.Name + " does not support transcription"}
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	base := transcriptionBaseURL(p, cfg)
 	headers := buildAuthHeaders(p, cfg)
 	pollURL := base + strings.Replace(tcCfg.PollEndpoint, "{id}", h.ID, 1)
@@ -315,7 +306,7 @@ func transcribeSync(ctx context.Context, p Provider, req transcriptionRequest, o
 		return TranscriptionResponse{}, err
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	base := transcriptionBaseURL(p, cfg)
 	headers := cloneStringMap(buildAuthHeaders(p, cfg))
 

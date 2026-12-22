@@ -97,14 +97,8 @@ type VideoOption func(*videoOptions)
 
 type videoOptions struct {
 	middleware []MiddlewareFn
-	httpClient *http.Client
 	raw        bool
 	keepStored bool
-}
-
-// WithVideoHTTPClient overrides the http.Client used for the video calls.
-func WithVideoHTTPClient(c *http.Client) VideoOption {
-	return func(o *videoOptions) { o.httpClient = c }
 }
 
 // WithVideoMiddleware registers pre/post hooks that fire around the video
@@ -158,7 +152,7 @@ func submitVideo(ctx context.Context, p Provider, req videoRequest, opts ...Vide
 		return VideoHandle{}, err
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	headers := buildAuthHeaders(p, cfg)
 
 	requestID, err := dispatchVideoSubmit(ctx, client, p, cfg, vgCfg, variant, req, parts, headers)
@@ -551,7 +545,7 @@ func (h VideoHandle) Wait(ctx context.Context, opts ...VideoOption) (VideoRespon
 		headers["Ai-trace-id"] = newVideoTraceID()
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 
 	deadline := time.Now().Add(videoPollTimeout)
 

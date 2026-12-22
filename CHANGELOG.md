@@ -32,8 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Your client applies its own redirect policy, including which headers it
     sends to the new host.
   - `HTTPClient(nil)` restores the default client.
-  - A per-call option (`WithHTTPClient`, `WithVideoHTTPClient`,
-    `WithTranscriptionHTTPClient`) wins over the client-level setting.
+  - It is the only way to set the client. The per-call options are removed;
+    see Removed below.
 - **`Provider.HTTPClient`.** The field holds the client for a `Provider` built
   by hand. A handle rebuilt from a saved job id uses the default client unless
   you set this field; an HTTP client cannot be saved with the handle.
@@ -130,6 +130,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `errors.As(err, &apiErr)` now reads the provider's message, body and retry
   fields. The error text ends with the provider's message in place of
   `(status 429)`.
+
+### Removed
+
+- **BREAKING — the three per-call HTTP client options are removed.**
+  `WithHTTPClient`, `WithVideoHTTPClient` and `WithTranscriptionHTTPClient`
+  no longer exist. Set the client once with `Client.HTTPClient`; every
+  request of the client and every handle it returns then uses it. For a
+  handle rebuilt from a saved job id, set `Provider.HTTPClient`.
+
+  Before:
+
+  ```go
+  h, err := client.Video.Model(model).Submit(ctx, prompt)
+  resp, err := h.Wait(ctx, llmkit.WithVideoHTTPClient(c))
+  ```
+
+  After:
+
+  ```go
+  client = client.HTTPClient(c)
+  h, err := client.Video.Model(model).Submit(ctx, prompt)
+  resp, err := h.Wait(ctx)
+  ```
+
+  `batchHandle.Wait(ctx, llmkit.WithHTTPClient(c))` and
+  `transcriptionHandle.Wait(ctx, llmkit.WithTranscriptionHTTPClient(c))`
+  change the same way.
 
 ### Security
 

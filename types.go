@@ -23,8 +23,8 @@ type Provider struct {
 	Timeout time.Duration
 	// HTTPClient sends every request made from this Provider, and every
 	// poll of a job handle that stores it (Client.HTTPClient, ADR-112). nil
-	// means http.DefaultClient. A per-call client option wins over it. The
-	// client is used as given and never modified; Timeout still applies.
+	// means http.DefaultClient. The client is used as given and never
+	// modified; Timeout still applies.
 	HTTPClient *http.Client
 }
 
@@ -80,11 +80,13 @@ const (
 	HarmBlockThresholdHighOnly       = "BLOCK_ONLY_HIGH"
 )
 
-// Option configures the transport and poll policy of a BatchHandle Wait or
-// Poll call. Request-shaping settings live on Request (ADR-098).
+// Option configures the poll policy of a BatchHandle Wait or Poll call.
+// Request-shaping settings live on Request (ADR-098).
 type Option func(*options)
 
 type options struct {
+	// httpClient is the client the call sends with. requestClient sets it
+	// from the Provider when the call starts (ADR-112); no option sets it.
 	httpClient        *http.Client
 	maxToolIterations int
 	caching           bool
@@ -95,8 +97,6 @@ type options struct {
 }
 
 func defaultOptions() *options {
-	// httpClient starts nil: requestClient picks the client where the request
-	// is sent, so a per-call option can be told from the default (ADR-112).
 	return &options{
 		maxToolIterations: 10,
 	}
@@ -110,17 +110,12 @@ func resolveOptions(opts []Option) *options {
 	return o
 }
 
-// WithHTTPClient sets a custom HTTP client.
-func WithHTTPClient(c *http.Client) Option {
-	return func(o *options) { o.httpClient = c }
-}
-
 // WithPollTimeout overrides the overall wall-clock backstop for a blocking
 // batch Wait (ADR-062 OQ-1). The default is ~10 minutes — a sane ceiling for a
 // request/serverless thread. Raise it (up to the provider's batch window, e.g.
 // OpenAI's 24h) for a caller that legitimately blocks on a long batch; the
 // caller ctx deadline still bounds Wait first. This is the OVERALL loop
-// deadline, not a per-request HTTP timeout (that is WithHTTPClient's transport).
+// deadline, not a per-request HTTP timeout (that is Client.Timeout).
 func WithPollTimeout(d time.Duration) Option {
 	return func(o *options) { o.pollTimeout = d }
 }

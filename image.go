@@ -55,13 +55,7 @@ type imageOptions struct {
 	safetySettings []SafetySetting
 	extraFields    map[string]any
 	middleware     []MiddlewareFn
-	httpClient     *http.Client
 	raw            bool
-}
-
-// withImageHTTPClient overrides the http.Client used for the GenerateImage call.
-func withImageHTTPClient(c *http.Client) imageOption {
-	return func(o *imageOptions) { o.httpClient = c }
 }
 
 // withAspectRatio constrains the output aspect ratio (e.g., "16:9").
@@ -194,7 +188,7 @@ func generateImage(ctx context.Context, p Provider, req imageRequest, opts ...im
 		return ImageResponse{}, err
 	}
 
-	client := requestClient(p, o.httpClient)
+	client := requestClient(p)
 	headers := imageAuthHeaders(p, cfg)
 
 	respBody, err := dispatchImageHTTP(ctx, client, p, cfg, variant, req.Model, parts, o, headers)
