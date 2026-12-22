@@ -165,34 +165,41 @@ func retryAfter(headers http.Header, now time.Time) *time.Duration {
 	if wait := decimalWait(value, time.Second); wait != nil {
 		return wait
 	}
-	date, err := http.ParseTime(value)
+	// Only the standard HTTP date form is read (IMF-fixdate), as in the
+	// TypeScript and Rust SDKs; http.ParseTime would also take two older forms.
+	date, err := time.Parse(http.TimeFormat, value)
 	if err != nil {
 		return nil
 	}
-	wait := date.Sub(now)
+	wait := date.Sub(now).Round(time.Millisecond)
 	if wait < 0 {
 		return nil
 	}
 	return &wait
 }
 
-// decimalWait reads value as a count of unit: digits with an optional
-// fraction, and nothing else. A sign, an exponent or any other text gives nil,
-// as does a count too large for a time.Duration.
+// decimalWait reads value as a count of unit, rounded to a whole millisecond.
+// The form is digits, then optionally a point and more digits: "3", "1.5",
+// "0". A sign, an exponent, a number that starts or ends with the point, or
+// any other text gives nil, as does a count too large for a time.Duration.
+// The three full-tier SDKs read the same form (ADR-113 ERR-003).
 func decimalWait(value string, unit time.Duration) *time.Duration {
 	value = strings.TrimSpace(value)
-	digits := strings.Replace(value, ".", "", 1)
-	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+	whole, fraction, hasPoint := strings.Cut(value, ".")
+	if whole == "" || strings.Trim(whole, "0123456789") != "" {
+		return nil
+	}
+	if hasPoint && (fraction == "" || strings.Trim(fraction, "0123456789") != "") {
 		return nil
 	}
 	count, err := strconv.ParseFloat(value, 64)
 	if err != nil {
 		return nil
 	}
-	nanos := math.Round(count * float64(unit))
-	if nanos >= math.MaxInt64 {
+	millis := math.Floor(count*float64(unit)/float64(time.Millisecond) + 0.5)
+	if millis >= math.MaxInt64/float64(time.Millisecond) {
 		return nil
 	}
-	wait := time.Duration(nanos)
+	wait := time.Duration(millis) * time.Millisecond
 	return &wait
 }
