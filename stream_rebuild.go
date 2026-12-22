@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
 )
 
 // streamLimit is the 16 MiB ceiling on the bytes a stream may hold pending

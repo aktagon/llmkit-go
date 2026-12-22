@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
-	"github.com/aktagon/llmkit-go/v4/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
+	"github.com/aktagon/llmkit-go/v5/providers"
 )
 
 // streamCallback is called with each text chunk during streaming.

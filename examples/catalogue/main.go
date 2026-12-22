@@ -22,8 +22,8 @@ import (
 	"log"
 	"os"
 
-	llmkit "github.com/aktagon/llmkit-go/v4"
-	"github.com/aktagon/llmkit-go/v4/providers"
+	llmkit "github.com/aktagon/llmkit-go/v5"
+	"github.com/aktagon/llmkit-go/v5/providers"
 )
 
 func main() {

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aktagon/llmkit-go/v4/providers"
+	"github.com/aktagon/llmkit-go/v5/providers"
 )
 
 // Verbatim assistant-turn capture (ADR-085).

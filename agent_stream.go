@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"iter"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
 )
 
 // AgentEvent is one event of an Agent stream: AgentTextDelta, AgentToolCall,

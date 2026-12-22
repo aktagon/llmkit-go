@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	internalproviders "github.com/aktagon/llmkit-go/v4/internal/providers"
+	internalproviders "github.com/aktagon/llmkit-go/v5/internal/providers"
 )
 
 // Telemetry is the opt-in observability config (ADR-059, superseding ADR-054's
