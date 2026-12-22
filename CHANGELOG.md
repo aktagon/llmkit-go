@@ -96,6 +96,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that. The text of `Error()` changes with it, for example from
   `: {"error":{"message":"Unsupported request"}} (400)` to
   `openrouter: Unsupported request (400)`.
+- **BREAKING — `APIError.Message` is `HTTP <status>` when the reply has no
+  readable message.** Examples are `HTTP 502` and `HTTP 404`. This covers a
+  body that is not JSON, an empty body, and a JSON body whose message is
+  absent, `null`, an object or an array. Before, `Message` was the whole reply
+  body, and `Error()` printed it; an object printed as `map[...]`. `Type` and
+  `Reason` are now empty when the reply holds an object or an array there.
+  The reply body is in `Body`, unchanged.
+
+  ```go
+  // Before: Message held the gateway's HTML page.
+  if strings.Contains(apiErr.Message, "Bad Gateway") { /* ... */ }
+
+  // After: Message is "HTTP 502". Read the status, or Body for the page.
+  if apiErr.StatusCode == http.StatusBadGateway { /* ... */ }
+  ```
+- **BREAKING — every status outside 200-299 is an error reply.** A reply with
+  a status from 300 to 399 now returns an `*APIError` with that status, for
+  example `openai: HTTP 302 (302)` for a 302 that names no `Location`. Before, only 400 and above did, and such a
+  reply was parsed as a success. The HTTP client still follows a redirect that
+  names a `Location`, as before. No source change is needed.
 - **A failed model list or model lookup carries the `APIError`.**
   `errors.Is(err, llmkit.ErrModelsUnavailable)` and
   `errors.Is(err, llmkit.ErrModelsScope)` still match, and

@@ -68,7 +68,7 @@ func sameOrigin(calledURL, targetURL string) bool {
 	return ok && called == target
 }
 
-// doPost sends a POST request and returns the response body. A 4xx/5xx reply
+// doPost sends a POST request and returns the response body. A reply outside 200-299
 // returns the body and the provider's *APIError.
 func doPost(ctx context.Context, client *http.Client, provider, url string, body []byte, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
@@ -82,7 +82,7 @@ func doPost(ctx context.Context, client *http.Client, provider, url string, body
 	return sendForBody(client, provider, req)
 }
 
-// sendForBody sends req and returns the reply body. A 4xx/5xx reply returns
+// sendForBody sends req and returns the reply body. A reply outside 200-299 returns
 // the body and the *APIError apiErrorFromReply builds from it. Every send
 // function ends here, so no error reply misses a field. Transport errors are
 // redacted (VULN-001).
@@ -91,7 +91,7 @@ func sendForBody(client *http.Client, provider string, req *http.Request) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	if statusCode >= 400 {
+	if statusCode < 200 || statusCode > 299 {
 		return data, apiErrorFromReply(provider, statusCode, replyHeaders, data)
 	}
 	return data, nil
@@ -124,7 +124,7 @@ func doGetRaw(ctx context.Context, client *http.Client, url string, headers map[
 	return sendRaw(client, req)
 }
 
-// doGet sends a GET request and returns the response body. A 4xx/5xx reply
+// doGet sends a GET request and returns the response body. A reply outside 200-299
 // returns the body and the provider's *APIError.
 func doGet(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
 	req, err := bodylessRequest(ctx, "GET", url, headers)
@@ -134,7 +134,7 @@ func doGet(ctx context.Context, client *http.Client, provider, url string, heade
 	return sendForBody(client, provider, req)
 }
 
-// doDelete sends a DELETE request and returns the response body. A 4xx/5xx
+// doDelete sends a DELETE request and returns the response body. A reply outside 200-299
 // reply returns the body and the provider's *APIError.
 func doDelete(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
 	req, err := bodylessRequest(ctx, "DELETE", url, headers)
@@ -166,7 +166,7 @@ func escapeQuotes(s string) string {
 }
 
 // doMultipartPost sends a multipart POST request for file uploads and returns
-// the response body. A 4xx/5xx reply returns the body and the provider's
+// the response body. A reply outside 200-299 returns the body and the provider's
 // *APIError. If mimeType is empty, Content-Type is derived from the filename
 // extension via detectMimeType.
 func doMultipartPost(ctx context.Context, client *http.Client, provider, url string,
@@ -233,7 +233,7 @@ type multipartField struct {
 // doMultipartPostMulti sends a multipart POST with one or more file parts
 // and zero-or-more plain string fields. Mirrors doMultipartPost's wire
 // shape — fields written first in the given order, then files in the given
-// order. A 4xx/5xx reply returns the body and the provider's *APIError.
+// order. A reply outside 200-299 returns the body and the provider's *APIError.
 func doMultipartPostMulti(ctx context.Context, client *http.Client, provider, url string,
 	files []multipartFile, fields []multipartField, headers map[string]string) ([]byte, error) {
 
