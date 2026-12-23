@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] — 2026-12-23
+
 ### Added
 
 - **`APIError.Body` and `APIError.Reason`.** `Body` is the provider's reply
