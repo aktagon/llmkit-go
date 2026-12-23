@@ -633,7 +633,7 @@ func (h VideoHandle) Wait(ctx context.Context) (VideoResponse, error) {
 			// and fills VideoData.Bytes (clearing URL, per the source-XOR
 			// contract). url- and output-uri-delivery providers leave the URL.
 			if vgCfg.OutputDelivery == internalproviders.VideoDeliveryDownload {
-				resp, err = downloadVideoBytes(ctx, client, p, cfg, pollURL, resp)
+				resp, err = downloadVideoBytes(ctx, downloadClient(p), p, cfg, pollURL, resp)
 				if err != nil {
 					return VideoResponse{}, err
 				}
@@ -1215,7 +1215,8 @@ func videoResultFromBedrock(vgCfg *internalproviders.VideoGenDef, raw map[string
 // The fetch URI comes from the provider's reply, so it gets the provider's
 // auth headers only when it has the origin of calledURL, the poll URL this
 // call just requested (sameOrigin). Any other URI is fetched with no headers
-// (BUG-128).
+// (BUG-128). client is downloadClient(p): the default client follows a
+// redirect to another origin and sends no headers there.
 func downloadVideoBytes(ctx context.Context, client *http.Client, p Provider, cfg providerSpec, calledURL string, resp VideoResponse) (VideoResponse, error) {
 	authHeaders := buildAuthHeaders(p, cfg)
 	for i := range resp.Videos {

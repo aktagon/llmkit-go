@@ -212,7 +212,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails: set the final address as the base URL. To get the old behaviour,
   supply your own client, for example `.HTTPClient(&http.Client{})`. A client
   you supply keeps its own `CheckRedirect`. `http.DefaultClient` is not
-  modified.
+  modified. A video download follows a redirect to another host and sends
+  no key or custom header there.
 
 ## [4.4.1] — 2026-12-22
 
