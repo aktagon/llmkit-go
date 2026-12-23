@@ -64,10 +64,23 @@ func withRequestTimeout(client *http.Client, d time.Duration) *http.Client {
 // http.DefaultClient itself is not modified. A client the caller supplied
 // keeps its own CheckRedirect.
 func requestClient(p Provider) *http.Client {
+	return clientWithRedirects(p, refuseOtherOrigin)
+}
+
+// downloadClient returns the HTTP client the video download step is sent
+// with. It differs from requestClient in one way: the default client follows
+// a redirect to another origin and sends no headers there
+// (dropHeadersOffOrigin). A client the caller supplied keeps its own
+// CheckRedirect.
+func downloadClient(p Provider) *http.Client {
+	return clientWithRedirects(p, dropHeadersOffOrigin)
+}
+
+func clientWithRedirects(p Provider, checkRedirect func(req *http.Request, via []*http.Request) error) *http.Client {
 	client := p.HTTPClient
 	if client == nil {
 		own := *http.DefaultClient
-		own.CheckRedirect = refuseOtherOrigin
+		own.CheckRedirect = checkRedirect
 		client = &own
 	}
 	return withRequestTimeout(client, p.Timeout)

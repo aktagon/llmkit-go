@@ -63,7 +63,8 @@ func urlOrigin(raw string) (origin string, ok bool) {
 // provider's reply names gets the provider's auth headers only when it has
 // the origin of the URL the SDK just called (BUG-128). The default HTTP
 // client follows a redirect only to the origin of the request that was
-// redirected (refuseOtherOrigin).
+// redirected (refuseOtherOrigin). The video download keeps its headers only
+// while every hop is on the origin of the first (dropHeadersOffOrigin).
 func sameOrigin(calledURL, targetURL string) bool {
 	called, ok := urlOrigin(calledURL)
 	if !ok {
@@ -95,6 +96,31 @@ func refuseOtherOrigin(req *http.Request, via []*http.Request) error {
 		status = req.Response.StatusCode
 	}
 	return fmt.Errorf("redirect refused: status %d names another origin (%s://%s); llmkit's default HTTP client follows a redirect only on the origin it called", status, req.URL.Scheme, req.URL.Host)
+}
+
+// dropHeadersOffOrigin is the CheckRedirect of the default client for the
+// video download step, and for that step only (ADR-112 Amendment 1,
+// HTTP-012). A provider may redirect a download to a storage host on
+// purpose, so the redirect is followed. Once a hop has left the origin of
+// the first request, that hop and every later one go out with no request
+// header: no key, no caller header and no Referer. A redirect that stays on
+// the first origin keeps the headers.
+//
+// net/http copies the first request's headers onto each redirected request
+// and then calls CheckRedirect, so the headers are removed here on every hop
+// after the chain left the first origin, also on a hop that returns to it.
+func dropHeadersOffOrigin(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	first := via[0].URL.String()
+	for _, hop := range append(via[1:len(via):len(via)], req) {
+		if !sameOrigin(first, hop.URL.String()) {
+			req.Header = http.Header{}
+			break
+		}
+	}
+	return nil
 }
 
 // doPost sends a POST request and returns the response body. A reply outside 200-299
