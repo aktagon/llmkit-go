@@ -467,7 +467,7 @@ func dispatchImageHTTP(
 	if err != nil {
 		return nil, err
 	}
-	return doPost(ctx, client, p.Name, url, jsonBody, headers)
+	return doPost(ctx, client, p.Name, noStep, url, jsonBody, headers)
 }
 
 // buildImageJSON serializes the JSON body of the selected image request.

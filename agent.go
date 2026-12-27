@@ -312,9 +312,9 @@ func (a *legacyAgent) roundTrip(ctx context.Context, cfg providerSpec, model str
 		region := os.Getenv(cfg.RegionEnvVar)
 		secretKey := os.Getenv(cfg.SecretKeyEnvVar)
 		sessionToken := os.Getenv(cfg.SessionTokenEnvVar)
-		respBody, err = doSigV4Post(ctx, a.opts.httpClient, a.provider.Name, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
+		respBody, err = doSigV4Post(ctx, a.opts.httpClient, a.provider.Name, noStep, url, jsonBody, a.provider.APIKey, secretKey, sessionToken, region, cfg.ServiceName, a.provider.Headers)
 	} else {
-		respBody, err = doPost(ctx, a.opts.httpClient, a.provider.Name, url, jsonBody, headers)
+		respBody, err = doPost(ctx, a.opts.httpClient, a.provider.Name, noStep, url, jsonBody, headers)
 	}
 	if err != nil {
 		return Response{}, err

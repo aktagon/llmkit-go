@@ -40,6 +40,16 @@ type APIError struct {
 	// model contradicts, for example "catalogue: heygen/heygen-video-1 lists
 	// no last frame". It is set only on a 400 or 422 reply; empty otherwise.
 	Hint string
+	// Step names the request the error answers when the call can send more
+	// than one kind of request: a video, transcription or batch job, or a
+	// file upload. A video Wait, for example, sends a status check, then for
+	// some providers a file lookup, a download and a delete. Step is empty for
+	// every other call, such as a chat prompt. Error does not print it.
+	//
+	// A later minor version may add values, so a switch needs a default case.
+	// The set of steps one call can return is not fixed: a provider can gain
+	// or lose a request.
+	Step CallStep
 }
 
 func (e *APIError) Error() string {
@@ -118,9 +128,13 @@ var timeNow = time.Now
 // JSON object, an empty body, and a path that is absent or holds an object, an
 // array, null or empty text give "HTTP <status>". The body is never the
 // message, because Error prints the message (ADR-113 ERR-007).
-func apiErrorFromReply(provider string, statusCode int, headers http.Header, body []byte) *APIError {
+//
+// step is the request the reply answers, for a request of a job or file call
+// (ADR-113 Amendment 1); noStep for every other call.
+func apiErrorFromReply(provider string, step CallStep, statusCode int, headers http.Header, body []byte) *APIError {
 	apiErr := &APIError{
 		Provider:   provider,
+		Step:       step,
 		StatusCode: statusCode,
 		Message:    fmt.Sprintf("HTTP %d", statusCode),
 		Body:       string(body),

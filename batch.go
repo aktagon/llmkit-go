@@ -115,7 +115,7 @@ func submitBatch(ctx context.Context, p Provider, reqs []Request, o *options) (B
 	}
 
 	createURL := base + bc.Lifecycle.CreateEndpoint
-	respBody, err := doPost(ctx, o.httpClient, p.Name, createURL, jsonBody, headers)
+	respBody, err := doPost(ctx, o.httpClient, p.Name, StepSubmit, createURL, jsonBody, headers)
 	if err != nil {
 		return BatchHandle{}, postWith(fmt.Errorf("batch create: %w", err))
 	}
@@ -175,7 +175,7 @@ type batchAdapter struct {
 func (a batchAdapter) config() lifecycleConfig { return a.lc }
 
 func (a batchAdapter) poll(ctx context.Context) (pollBody, error) {
-	respBody, err := doGet(ctx, a.o.httpClient, a.handle.Provider.Name, a.pollURLStr, a.headers)
+	respBody, err := doGet(ctx, a.o.httpClient, a.handle.Provider.Name, StepPoll, a.pollURLStr, a.headers)
 	if err != nil {
 		return pollBody{}, fmt.Errorf("batch poll: %w", err)
 	}
@@ -348,7 +348,7 @@ func uploadBatchFile(ctx context.Context, client *http.Client, provider, base st
 	uploadURL := base + "/v1/files"
 	fields := map[string]string{"purpose": bc.FilePurpose}
 
-	respData, err := doMultipartPost(ctx, client, provider, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
+	respData, err := doMultipartPost(ctx, client, provider, StepUpload, uploadURL, "file", "batch_input.jsonl", "", jsonl, fields, headers)
 	if err != nil {
 		return "", fmt.Errorf("batch file upload: %w", err)
 	}
@@ -381,7 +381,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 	needsStatus := lc.ResultFileIdPath != "" || lc.ErrorFileIdPath != "" || len(bc.RequestCountPaths) > 0
 	if statusRaw == nil && needsStatus {
 		pollURL := base + lc.CreateEndpoint + "/" + handle.ID
-		statusBody, err := doGet(ctx, o.httpClient, handle.Provider.Name, pollURL, headers)
+		statusBody, err := doGet(ctx, o.httpClient, handle.Provider.Name, StepPoll, pollURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch status: %w", err)
 		}
@@ -393,7 +393,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 	var sources [][]byte
 	if lc.ResultEndpoint != "" {
 		resultURL := base + strings.ReplaceAll(lc.ResultEndpoint, "{id}", handle.ID)
-		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, resultURL, headers)
+		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, StepDownload, resultURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch results: %w", err)
 		}
@@ -408,7 +408,7 @@ func fetchBatchResults(ctx context.Context, o *options, handle BatchHandle, base
 			continue
 		}
 		fileURL := base + strings.ReplaceAll(lc.FileContentEndpoint, "{id}", fileID)
-		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, fileURL, headers)
+		body, err := doGet(ctx, o.httpClient, handle.Provider.Name, StepDownload, fileURL, headers)
 		if err != nil {
 			return nil, fmt.Errorf("batch result file: %w", err)
 		}

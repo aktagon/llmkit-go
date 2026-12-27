@@ -112,6 +112,19 @@ const (
 	FailureTimeout   = pub.FailureTimeout
 )
 
+// CallStep is the public type, aliased.
+type CallStep = pub.CallStep
+
+const (
+	StepCancel       = pub.StepCancel
+	StepDelete       = pub.StepDelete
+	StepDownload     = pub.StepDownload
+	StepFileRetrieve = pub.StepFileRetrieve
+	StepPoll         = pub.StepPoll
+	StepSubmit       = pub.StepSubmit
+	StepUpload       = pub.StepUpload
+)
+
 // Support is the public type, aliased.
 type Support = pub.Support
 

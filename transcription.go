@@ -142,7 +142,7 @@ func dispatchTranscriptionSubmit(
 	if audioBytes != nil {
 		uploadHeaders := cloneStringMap(headers)
 		uploadHeaders["Content-Type"] = "application/octet-stream"
-		uploadBody, uploadErr := doPost(ctx, client, provider, base+tcCfg.UploadEndpoint, audioBytes, uploadHeaders)
+		uploadBody, uploadErr := doPost(ctx, client, provider, StepUpload, base+tcCfg.UploadEndpoint, audioBytes, uploadHeaders)
 		if uploadErr != nil {
 			return "", fmt.Errorf("transcription upload: %w", uploadErr)
 		}
@@ -160,7 +160,7 @@ func dispatchTranscriptionSubmit(
 	if err != nil {
 		return "", fmt.Errorf("marshal transcription request: %w", err)
 	}
-	respBody, err := doPost(ctx, client, provider, base+tcCfg.SubmitEndpoint, jsonBody, headers)
+	respBody, err := doPost(ctx, client, provider, StepSubmit, base+tcCfg.SubmitEndpoint, jsonBody, headers)
 	if err != nil {
 		return "", err
 	}
@@ -218,7 +218,7 @@ type transcriptionAdapter struct {
 func (a transcriptionAdapter) config() lifecycleConfig { return a.lc }
 
 func (a transcriptionAdapter) poll(ctx context.Context) (pollBody, error) {
-	respBody, err := doGet(ctx, a.client, a.provider, a.pollURLStr, a.headers)
+	respBody, err := doGet(ctx, a.client, a.provider, StepPoll, a.pollURLStr, a.headers)
 	if err != nil {
 		return pollBody{}, fmt.Errorf("transcription poll: %w", err)
 	}
@@ -326,7 +326,7 @@ func transcribeSync(ctx context.Context, p Provider, req transcriptionRequest, o
 		return TranscriptionResponse{}, err
 	}
 
-	respBody, err := doPost(ctx, client, p.Name, base+tcCfg.SubmitEndpoint, body, headers)
+	respBody, err := doPost(ctx, client, p.Name, noStep, base+tcCfg.SubmitEndpoint, body, headers)
 	if err != nil {
 		postEv := baseEvent
 		postEv.Err = err
