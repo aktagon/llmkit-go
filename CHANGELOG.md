@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `StepSubmit`, `StepUpload`, `StepPoll`, `StepFileRetrieve`, `StepDownload`,
   `StepDelete` or `StepCancel`. No call of the Go SDK sends a cancel request
   today.
+  A failed delete arrives as a `*VideoDeleteError`, which holds the video;
+  `errors.As` finds the `*APIError` with `StepDelete` inside it.
 
   ```go
   var apiErr *llmkit.APIError
