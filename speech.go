@@ -205,7 +205,7 @@ func dispatchSpeechHTTP(
 	if err != nil {
 		return nil, err
 	}
-	return doPost(ctx, client, p.Name, url, jsonBody, headers)
+	return doPost(ctx, client, p.Name, noStep, url, jsonBody, headers)
 }
 
 // buildSpeechJSON serializes the body of a speech request. The send and

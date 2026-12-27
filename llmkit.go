@@ -296,7 +296,7 @@ func uploadFile(ctx context.Context, p Provider, data []byte, name, mime string,
 		headers["X-Goog-Upload-Protocol"] = "multipart"
 	}
 
-	respBody, err := doMultipartPost(ctx, o.httpClient, p.Name, uploadURL, fuDef.FieldName, name, mime, data, extraFields, headers)
+	respBody, err := doMultipartPost(ctx, o.httpClient, p.Name, StepUpload, uploadURL, fuDef.FieldName, name, mime, data, extraFields, headers)
 	if err != nil {
 		postEv := baseEvent
 		postEv.Err = err

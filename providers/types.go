@@ -39,6 +39,30 @@ const (
 	FailureTimeout JobFailureCode = "timeout"
 )
 
+// CallStep says which request of a job or file call an API error answers
+// (ADR-113 Amendment 1). APIError.Step holds one; the empty string means the
+// error names no step. A later minor version may add values, so a switch on
+// a CallStep needs a default case.
+type CallStep string
+
+// Call steps.
+const (
+	// StepCancel: The request that asks the provider to cancel a job.
+	StepCancel CallStep = "cancel"
+	// StepDelete: The request that deletes a job the provider stores.
+	StepDelete CallStep = "delete"
+	// StepDownload: The request that fetches a result: a video's bytes or a batch's result lines.
+	StepDownload CallStep = "download"
+	// StepFileRetrieve: The request that looks up the file a finished job names, before its content is fetched.
+	StepFileRetrieve CallStep = "file_retrieve"
+	// StepPoll: The request that reads a job's status.
+	StepPoll CallStep = "poll"
+	// StepSubmit: The request that creates a job: a video job, a transcription job or a batch.
+	StepSubmit CallStep = "submit"
+	// StepUpload: The request that sends bytes to the provider: a file, a batch input file or the audio of a transcription.
+	StepUpload CallStep = "upload"
+)
+
 // Support is a catalogue fact with three states (decision 009): the zero
 // value SupportUnknown means no source states it. Only SupportNo blocks a
 // request before send. It blocks only an option the provider would drop

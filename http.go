@@ -125,7 +125,7 @@ func dropHeadersOffOrigin(req *http.Request, via []*http.Request) error {
 
 // doPost sends a POST request and returns the response body. A reply outside 200-299
 // returns the body and the provider's *APIError.
-func doPost(ctx context.Context, client *http.Client, provider, url string, body []byte, headers map[string]string) ([]byte, error) {
+func doPost(ctx context.Context, client *http.Client, provider string, step CallStep, url string, body []byte, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
 		return nil, redactURLError(err)
@@ -134,20 +134,24 @@ func doPost(ctx context.Context, client *http.Client, provider, url string, body
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
+// noStep is the step of a call that is no request of a job or file call, such
+// as a chat prompt: its API error names no step.
+const noStep CallStep = ""
+
 // sendForBody sends req and returns the reply body. A reply outside 200-299 returns
-// the body and the *APIError apiErrorFromReply builds from it. Every send
-// function ends here, so no error reply misses a field. Transport errors are
-// redacted (VULN-001).
-func sendForBody(client *http.Client, provider string, req *http.Request) ([]byte, error) {
+// the body and the *APIError apiErrorFromReply builds from it, with step as
+// its Step. Every send function ends here, so no error reply misses a field.
+// Transport errors are redacted (VULN-001).
+func sendForBody(client *http.Client, provider string, step CallStep, req *http.Request) ([]byte, error) {
 	data, statusCode, replyHeaders, err := sendRaw(client, req)
 	if err != nil {
 		return nil, err
 	}
 	if statusCode < 200 || statusCode > 299 {
-		return data, apiErrorFromReply(provider, statusCode, replyHeaders, data)
+		return data, apiErrorFromReply(provider, step, statusCode, replyHeaders, data)
 	}
 	return data, nil
 }
@@ -181,22 +185,22 @@ func doGetRaw(ctx context.Context, client *http.Client, url string, headers map[
 
 // doGet sends a GET request and returns the response body. A reply outside 200-299
 // returns the body and the provider's *APIError.
-func doGet(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
+func doGet(ctx context.Context, client *http.Client, provider string, step CallStep, url string, headers map[string]string) ([]byte, error) {
 	req, err := bodylessRequest(ctx, "GET", url, headers)
 	if err != nil {
 		return nil, err
 	}
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
 // doDelete sends a DELETE request and returns the response body. A reply outside 200-299
 // reply returns the body and the provider's *APIError.
-func doDelete(ctx context.Context, client *http.Client, provider, url string, headers map[string]string) ([]byte, error) {
+func doDelete(ctx context.Context, client *http.Client, provider string, step CallStep, url string, headers map[string]string) ([]byte, error) {
 	req, err := bodylessRequest(ctx, "DELETE", url, headers)
 	if err != nil {
 		return nil, err
 	}
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
 // bodylessRequest builds a request without a body (GET, DELETE).
@@ -224,7 +228,7 @@ func escapeQuotes(s string) string {
 // the response body. A reply outside 200-299 returns the body and the provider's
 // *APIError. If mimeType is empty, Content-Type is derived from the filename
 // extension via detectMimeType.
-func doMultipartPost(ctx context.Context, client *http.Client, provider, url string,
+func doMultipartPost(ctx context.Context, client *http.Client, provider string, step CallStep, url string,
 	fieldName, filename, mimeType string, data []byte, fields map[string]string, headers map[string]string) ([]byte, error) {
 
 	var buf bytes.Buffer
@@ -265,7 +269,7 @@ func doMultipartPost(ctx context.Context, client *http.Client, provider, url str
 		req.Header.Set(k, v)
 	}
 
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
 // multipartFile is one file part inside a multipart/form-data request.
@@ -331,7 +335,7 @@ func doMultipartPostMulti(ctx context.Context, client *http.Client, provider, ur
 		req.Header.Set(k, v)
 	}
 
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, noStep, req)
 }
 
 // doSigV4Post sends a POST request signed with AWS SigV4. customHeaders are
@@ -339,7 +343,7 @@ func doMultipartPostMulti(ctx context.Context, client *http.Client, provider, ur
 // AFTER signing so they ride alongside the request without altering the AWS
 // signature (extra unsigned headers are permitted, and a gateway in front of
 // Bedrock can read them).
-func doSigV4Post(ctx context.Context, client *http.Client, provider, url string, body []byte,
+func doSigV4Post(ctx context.Context, client *http.Client, provider string, step CallStep, url string, body []byte,
 	accessKey, secretKey, sessionToken, region, service string, customHeaders map[string]string) ([]byte, error) {
 
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
@@ -355,7 +359,7 @@ func doSigV4Post(ctx context.Context, client *http.Client, provider, url string,
 		}
 	}
 
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
 // doSigV4Get sends a GET request signed with AWS SigV4. The body is empty, so
@@ -363,7 +367,7 @@ func doSigV4Post(ctx context.Context, client *http.Client, provider, url string,
 // video poll (GetAsyncInvoke), whose ARN is percent-encoded into the URL path
 // by the caller — signSigV4 signs the escaped path so the signature matches
 // the bytes on the wire.
-func doSigV4Get(ctx context.Context, client *http.Client, provider, url string,
+func doSigV4Get(ctx context.Context, client *http.Client, provider string, step CallStep, url string,
 	accessKey, secretKey, sessionToken, region, service string, customHeaders map[string]string) ([]byte, error) {
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -378,7 +382,7 @@ func doSigV4Get(ctx context.Context, client *http.Client, provider, url string,
 		}
 	}
 
-	return sendForBody(client, provider, req)
+	return sendForBody(client, provider, step, req)
 }
 
 // streamLocators are the ADR-013 locators a stream reads its finish reason,

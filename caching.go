@@ -166,7 +166,7 @@ func applyResourceCaching(ctx context.Context, body map[string]any, p Provider, 
 	}
 	mergeCallerHeaders(headers, p) // ADR-052: additive; never clobbers provider auth above.
 
-	respBody, err := doPost(ctx, o.httpClient, p.Name, createURL, createJSON, headers)
+	respBody, err := doPost(ctx, o.httpClient, p.Name, noStep, createURL, createJSON, headers)
 	if err != nil {
 		// The error is the provider's own (e.g. Gemini's "Cached content is
 		// too small ... min_total_token_count=1024"). Caching is optional but

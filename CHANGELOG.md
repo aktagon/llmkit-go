@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`APIError.Step` names the request that failed.** A video, transcription
+  or batch job and a file upload can send more than one kind of request. A
+  video `Wait`, for example, sends a status check, then for some providers a
+  file lookup, a download and a delete. An `*APIError` from such a call now
+  says which request the provider rejected. `Step` is a `CallStep`:
+  `StepSubmit`, `StepUpload`, `StepPoll`, `StepFileRetrieve`, `StepDownload`,
+  `StepDelete` or `StepCancel`. No call of the Go SDK sends a cancel request
+  today.
+
+  ```go
+  var apiErr *llmkit.APIError
+  if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
+      switch apiErr.Step {
+      case llmkit.StepPoll:     // the job is gone
+      case llmkit.StepDownload: // check the status again
+      default:                  // a step this code does not know
+      }
+  }
+  ```
+
+  - `Step` is empty for every other call, such as a chat prompt, an image or a
+    synchronous transcription.
+  - One request of a batch submit carries no step: the request that creates
+    a prompt cache before the batch is sent.
+  - Only an `*APIError` has a step. A network error and a timeout name none.
+  - A later minor version may add values, so a `switch` needs a `default`
+    case. The steps one call can return may change too: a provider can gain or
+    lose a request.
+  - `Error()` prints what it printed before, and every error keeps its type
+    and its wrapping.
+  - Two things you can observe change. `%#v` and `%+v` of an `APIError` print
+    the new field. Two `APIError` values that differ only in `Step` are not
+    equal under `==`, so a test that compares an SDK error from one of these
+    calls with an `APIError` it built itself must set `Step`.
+
 ## [5.0.0] — 2026-12-27
 
 ### Added

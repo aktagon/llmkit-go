@@ -400,7 +400,7 @@ func mapCatalogueHTTPErr(provider string, status int, replyHeaders http.Header, 
 	if status >= 200 && status < 300 {
 		return nil
 	}
-	apiErr := apiErrorFromReply(provider, status, replyHeaders, body)
+	apiErr := apiErrorFromReply(provider, noStep, status, replyHeaders, body)
 	if status == 403 && scopeBodyRegex.Match(body) {
 		return fmt.Errorf("%w: %w", ErrModelsScope, apiErr)
 	}

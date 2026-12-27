@@ -202,7 +202,7 @@ func dispatchMusicHTTP(
 	if err != nil {
 		return nil, err
 	}
-	return doPost(ctx, client, p.Name, url, body, headers)
+	return doPost(ctx, client, p.Name, noStep, url, body, headers)
 }
 
 // buildMusicWire resolves the URL and serializes the body of a music request.
